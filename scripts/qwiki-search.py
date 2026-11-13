@@ -172,13 +172,115 @@ def maps_of(root):
     return out
 
 
+def find_card(root, slug):
+    """slug → (相对路径, 相近候选)。"""
+    try:
+        qc = _checker()
+    except Exception:
+        return None, []
+    cards = qc.card_files(root)
+    exact = [c for c in cards if os.path.splitext(os.path.basename(c))[0] == slug]
+    if exact:
+        return exact[0], []
+    near = [os.path.splitext(os.path.basename(c))[0] for c in cards if slug in c]
+    return None, near
+
+
+def expand_from(root, slug):
+    """从一张卡出发扩大边界：L1 直链 / L2 地图与同组 / L3 演化账 / L4 跨线。
+
+    组织面只做**单向**（地图列卡），所以这里的"地图"是反查出来的，不是卡里写的；
+    卡里那行回链只是给人读的导航提示。
+    """
+    qc = _checker()
+    rel, near = find_card(root, slug)
+    if rel is None:
+        return {"error": f"找不到卡：{slug}", "near": near}
+    cards = qc.card_files(root)
+    by_slug = {os.path.splitext(os.path.basename(c))[0]: c for c in cards}
+    text = open(os.path.join(root, rel), encoding="utf-8", errors="replace").read()
+    fm, body = qc.split(text)
+
+    maps = maps_of(root).get(slug, [])
+    parts = re.split(r"(?m)^##\s*相关\s*$", qc.strip_code(body), maxsplit=1)
+    links = [x.strip().split("/")[-1] for x in qc.LINK_RE.findall(parts[1])] if len(parts) > 1 else []
+    direct = [x for x in links if x != slug and x not in maps]
+
+    groups, cross, ledger = [], [], []
+    for mp in maps:
+        mrel = by_slug.get(mp)
+        if not mrel:
+            continue
+        mbody = qc.split(open(os.path.join(root, mrel), encoding="utf-8", errors="replace").read())[1]
+        mparts = re.split(r"(?m)^##\s*相关\s*$", qc.strip_code(mbody), maxsplit=1)
+        head = ""
+        for line in mparts[0].split("\n"):
+            if line.startswith("## "):
+                head = line[3:].strip()
+            if f"[[{slug}]]" not in line:
+                continue
+            sibs = [x.strip().split("/")[-1] for x in qc.LINK_RE.findall(line)]
+            label = head
+            if line.startswith("|"):
+                cells = [c.strip() for c in line.strip().strip("|").split("|")]
+                if cells:
+                    label = f"{head} / {cells[0]}" if head else cells[0]
+            sibs = [x for x in sibs if x != slug]
+            if not sibs:          # 只在正文里被提一句（不是成员），不算同组
+                continue
+            groups.append({"map": mp,
+                           "group": re.sub(r"[*`]", "", label) or "（无小标题）",
+                           "siblings": sibs})
+        if len(mparts) > 1:
+            for x in qc.LINK_RE.findall(mparts[1]):
+                t = x.strip().split("/")[-1]
+                trel = by_slug.get(t)
+                if not trel or t in maps or t == slug or t in cross or t in direct:
+                    continue
+                tbody = qc.split(open(os.path.join(root, trel), encoding="utf-8",
+                                      errors="replace").read())[1]
+                if qc.is_aggregate(tbody):
+                    cross.append(t)
+    for other in cards:
+        obody = qc.split(open(os.path.join(root, other), encoding="utf-8",
+                              errors="replace").read())[1]
+        _, led = qc.split_ledger(obody)
+        if not led:
+            continue
+        owner = os.path.splitext(os.path.basename(other))[0]
+        for cells in qc.parse_ledger_rows(led):
+            if len(cells) != 5:
+                continue
+            hit = slug in cells[2] or slug in cells[4]
+            if not hit and owner == slug and "本卡" in cells[4]:
+                hit = True          # 「并入本卡」＝接收方就是账主
+            if hit:
+                ledger.append({"map": owner, "date": cells[0], "event": cells[1],
+                               "card": cells[2].strip("`"), "reason": cells[3],
+                               "dest": cells[4]})
+
+    status = ""
+    m = re.search(r"(?m)^>.*?状态.*$", qc.strip_fences(body))
+    if m:
+        status = re.sub(r"^>\s*", "", m.group(0)).strip()
+    return {"path": rel, "title": (qc.fm_field(fm, "title") or "").strip(),
+            "summary": qc.summary_line(body) or "", "status": status,
+            "maps": maps, "direct": direct,
+            "groups": groups, "ledger": ledger, "cross": cross}
+
+
 def main(argv):
     flags, words, root, limit, facets = set(), [], None, 10, []
+    from_slug = None
     i = 0
     while i < len(argv):
         a = argv[i]
         if a == "--limit" and i + 1 < len(argv):
             limit = int(argv[i + 1]); i += 2; continue
+        if a == "--from" and i + 1 < len(argv):
+            from_slug = argv[i + 1]; i += 2; continue
+        if a.startswith("--from="):
+            from_slug = a.split("=", 1)[1]; i += 1; continue
         if a in ("--tag", "--project", "--module", "--type") and i + 1 < len(argv):
             value = argv[i + 1]
             prefix = {"--project": "项目", "--module": "模块", "--type": "类型"}.get(a)
@@ -206,10 +308,43 @@ def main(argv):
               f"正文召回 {'rg' if shutil.which('rg') else 'Python 扫描（无 rg，慢）'}")
         return 0
 
+    if from_slug:
+        data = expand_from(root, from_slug)
+        if "error" in data:
+            print(f"x {data['error']}")
+            if data["near"]:
+                print("  相近：" + " · ".join(data["near"][:6]))
+            return 1
+        if "--json" in flags:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+            return 0
+        print(f"qwiki 展开：{data['path']}")
+        print(f"  卡   {data['title']}")
+        if data["summary"]:
+            print(f"       {data['summary'][:90]}")
+        if data.get("status"):
+            print(f"  状态 {data['status'][:80]}")
+        print(f"  地图 {' · '.join(data['maps']) or '—（散挂，不在任何聚合卡上）'}")
+        for g in data["groups"]:
+            print(f"  同组 [{g['map']}] {g['group']}")
+            if g["siblings"]:
+                print(f"       {' · '.join(g['siblings'])}")
+        if data["direct"]:
+            print(f"  直链 {' · '.join(data['direct'])}")
+        if data["ledger"]:
+            for r in data["ledger"]:
+                print(f"  账   {r['date']} {r['event']} {r['card']} → {r['dest']}"
+                      f"（{r['reason'][:40]}）")
+        else:
+            print("  账   —（无前身，也未被取代）")
+        if data["cross"]:
+            print(f"  跨线 {' · '.join(data['cross'])}")
+        return 0
+
     query = " ".join(words).strip()
     if not query and not facets:
         print("用法：qwiki-search.py [库根] <关键词...> [--project x] [--module x] [--type x] "
-              "[--tag 标签] [--limit N] [--json] [--stats]")
+              "[--tag 标签] [--from <卡>] [--limit N] [--json] [--stats]")
         return 1
 
     kw_only = keyword_facet_hint(facets)
