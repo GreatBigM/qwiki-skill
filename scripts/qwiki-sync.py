@@ -77,6 +77,62 @@ def is_table_row(line):
     return line.startswith("|") and ".md" in line and not set(line.strip()) <= set("|-: ")
 
 
+ZONE_NAMES = ("汇总卡", "知识卡")
+IDX_HEAD = "| 标题 | 总结 | 文件 | 分类 |"
+IDX_SEP = "|------|------|------|------|"
+
+
+def row_key(line):
+    """数据行 → 文件列的 canonical key（判分区用）。"""
+    cells = [x.strip() for x in line.strip().strip("|").split("|")]
+    if len(cells) < 3:
+        return None
+    m = re.search(r"[^\s|`]+\.md", cells[2])
+    return m.group(0) if m else None
+
+
+def apply_zones(lines, kind_of):
+    """段内按呈现分区（SCHEMA §INDEX 登记规则）：汇总卡在前、知识卡在后。
+
+    **空区省略**：段里只有一种呈现就不加区标题，维持平表——否则每个小段都要多两行空表头。
+    区是**投影**（由卡片正文推导），与标题列 / 总结列同性质，人手不排序。
+    """
+    starts = [i for i, l in enumerate(lines) if re.match(r"^##\s+", l)]
+    if not starts:
+        return lines, 0
+    out, changed = lines[:starts[0]], 0
+    for si, s in enumerate(starts):
+        end = starts[si + 1] if si + 1 < len(starts) else len(lines)
+        sec = lines[s:end]
+        idx = [k for k, l in enumerate(sec) if l.startswith("|") or l.startswith("### ")]
+        if not idx:
+            out.extend(sec)
+            continue
+        lo, hi = idx[0], idx[-1]
+        rows, kinds = [], set()
+        for k in range(lo, hi + 1):
+            l = sec[k]
+            if not is_table_row(l):
+                continue
+            kd = kind_of.get(row_key(l) or "", "知识卡")
+            rows.append((kd, l))
+            kinds.add(kd)
+        if len(kinds) > 1:
+            block = []
+            for z in ZONE_NAMES:
+                zr = [l for kd, l in rows if kd == z]
+                if not zr:
+                    continue
+                block += [f"### {z}", "", IDX_HEAD, IDX_SEP] + zr + [""]
+            block = block[:-1]          # 段尾空行由原文件保留
+        else:
+            block = [IDX_HEAD, IDX_SEP] + [l for _, l in rows]
+        new = sec[:lo] + block + sec[hi + 1:]
+        changed += new != sec
+        out.extend(new)
+    return out, changed
+
+
 def main(argv):
     root = os.path.expanduser(next((a for a in argv if not a.startswith("-")), "~/qwiki"))
     write = "--write" in argv
@@ -89,7 +145,7 @@ def main(argv):
     pd = os.path.join(root, "projects")
     projects = {d for d in os.listdir(pd) if os.path.isdir(os.path.join(pd, d))} if os.path.isdir(pd) else set()
 
-    ident, manual, unsafe = {}, [], set()
+    ident, kind_of, manual, unsafe = {}, {}, [], set()
     for rel in cards:
         fm, body = qc.split(open(os.path.join(root, rel), encoding="utf-8").read())
         title, summary = qc.fm_field(fm, "title"), qc.summary_line(body)
@@ -104,6 +160,8 @@ def main(argv):
         if "|" in (title or "") or "|" in (summary or ""):
             unsafe.add(rel)
             manual.append(f"{rel}: title/总结含 `|`，会撑破表格；改写后再同步")
+        body2 = qc.split(open(os.path.join(root, rel), encoding="utf-8").read())[1]
+        kind_of[canonical_key(rel)] = "汇总卡" if qc.is_aggregate(body2) else "知识卡"
         ident[rel] = (title, summary or "", facets_of(fm))
 
     index_path = os.path.join(root, "INDEX.md")
@@ -190,13 +248,15 @@ def main(argv):
             ln = ln.rstrip().rstrip("|").rstrip() + " | - |"
         fixed.append(ln)
     out = fixed
+    out, zoned = apply_zones(out, kind_of)
 
     print(f"qwiki 投影同步：{root}")
     print(f"  卡片 {len(cards)} 张 ｜ INDEX {len(qc.index_rows(root))} 行 ｜ "
           f"模式 {'写入' if write else '预览（加 --write 落盘）'}\n")
     print(f"  标题列修正 {stat['title']} ｜ 总结列修正 {stat['summary']} ｜ "
           f"文件列归一 {stat['path']} ｜ 分类列修正 {stat['facets']}")
-    print(f"  补登记 {len(added)} ｜ 重复行删除 {len(dropped)} ｜ 需人判 {len(manual)}")
+    print(f"  补登记 {len(added)} ｜ 分区重排 {zoned} 段 ｜ 重复行删除 {len(dropped)} ｜ "
+          f"需人判 {len(manual)}")
     for group in (added, dropped, dead, manual):
         for item in group:
             print(f"      · {item}")

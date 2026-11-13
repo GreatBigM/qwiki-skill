@@ -444,6 +444,33 @@ def case_ledger_retained_status(tmp):
     return (rc == 0 and "留档就必须自己说明它不在了" in out), f"rc={rc}"
 
 
+def case_zone_layout(tmp):
+    """段内分区：汇总卡在前、知识卡在后；只有一种呈现的段不加区标题（空区省略）。"""
+    agg = card("汇总卡", body="> 汇总卡结论\n\n> 依据：fixture\n\n## 模块边界\n- 管 fixture\n")
+    index_text = (index(["| 知识卡 | 结论 | alpha/k.md |"], section="alpha") + "\n"
+                  + index(["| 乙卡 | 结论 | beta/k.md |"], section="beta"))
+    root = make_kb(tmp, {"projects/alpha/agg.md": agg,
+                         "projects/alpha/k.md": card("知识卡"),
+                         "projects/beta/k.md": card("乙卡")}, index_text)
+    run(SYNC, root, "--write")
+    text = read(root)
+    first = (text.find("### 汇总卡") != -1 and text.find("### 汇总卡") < text.find("### 知识卡"))
+    beta_plain = "###" not in text.split("## beta")[1]
+    rc, out = run(CHECK, root)
+    return (first and beta_plain and rc == 0 and "INDEX 分区" not in out,
+            f"汇总在前={first} beta无区={beta_plain} rc={rc}")
+
+
+def case_zone_mismatch(tmp):
+    """分区与呈现不符：汇总卡登记在 `### 知识卡` 区必须报（规格，不阻断）。"""
+    agg = card("汇总卡", body="> 汇总卡结论\n\n> 依据：fixture\n\n## 模块边界\n- 管 fixture\n")
+    text = ("## alpha\n\n### 知识卡\n\n" + INDEX_HEAD + "\n"
+            "| 汇总卡 | 汇总卡结论 | alpha/agg.md | - |\n")
+    root = make_kb(tmp, {"projects/alpha/agg.md": agg}, text)
+    rc, out = run(CHECK, root)
+    return (rc == 0 and "却登记在 `### 知识卡` 区" in out), f"rc={rc}"
+
+
 CASES = [
     case_baseline,
     case_missing_quote,
@@ -468,6 +495,8 @@ CASES = [
     case_ledger_not_retired,
     case_ledger_retained_status,
     case_fence_not_aggregate,
+    case_zone_layout,
+    case_zone_mismatch,
     case_search_rank,
     case_search_cjk,
     case_search_body_only,
