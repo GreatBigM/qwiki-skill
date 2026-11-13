@@ -394,6 +394,39 @@ def check_slug_unique(root, cards, rows):
     return "slug 全库唯一（同名族加项目前缀）", not bad, bad
 
 
+def check_upward_links(root, cards, rows):
+    """检索双向可达：聚合卡在正文段里列出的独立卡子卡，须有一条链接指回它。
+
+    **成员关系由聚合卡定义（单向、真相源）**，但子卡里要留一条**导航提示**——
+    打开卡就知道自己在哪张图上、能跳过去。少了它，"回链"要靠工具反查，
+    而人手读文件时没有工具。
+
+    口径只认聚合卡正文段（`## 相关` 之前）里列出的子卡；「相关」段的横向引用不算挂载。
+    回链写在哪里不校验（`## 相关` 是惯例，写在正文里也算）。
+    """
+    kinds, out_all, declared = {}, {}, {}
+    for rel in cards:
+        text = open(os.path.join(root, rel), encoding="utf-8").read()
+        slug = os.path.splitext(os.path.basename(rel))[0]
+        body = split(text)[1]
+        kinds[slug] = "聚合卡" if is_aggregate(body) else "独立卡"
+        out_all[slug] = {m.group(1).strip().split("/")[-1]
+                         for m in LINK_RE.finditer(strip_code(text))}
+        head = re.split(r"(?m)^##\s*相关\s*$", strip_code(body), maxsplit=1)[0]
+        declared[slug] = {m.group(1).strip().split("/")[-1] for m in LINK_RE.finditer(head)}
+    bad = []
+    for a, kind in kinds.items():
+        if kind != "聚合卡":
+            continue
+        for c in sorted(declared[a] - {a}):
+            if kinds.get(c) != "独立卡":
+                continue
+            if a not in out_all.get(c, set()):
+                bad.append(f"[[{c}]] 是聚合卡 [[{a}]] 正文里列出的子卡，但卡里没有回链"
+                           "（打开卡不知道自己在哪张图上）")
+    return "检索双向可达（子卡有回链）", not bad, bad
+
+
 LEDGER_HEAD_RE = re.compile(r"(?m)^##\s*演化账")
 LEDGER_EVENTS = ("并入", "取代", "退役", "改判")
 LEDGER_CELL_SLUG_RE = re.compile(r"`([a-z0-9][a-z0-9-]*)`")
@@ -684,6 +717,7 @@ CHECKS = [
     (check_material_paths, "spec"),
     (check_naming, "spec"),
     (check_slug_unique, "spec"),
+    (check_upward_links, "spec"),
     (check_evolution_ledger, "spec"),
     (check_material_no_header, "spec"),
     (check_tag_facets, "spec"),
@@ -706,6 +740,7 @@ SPEC_CODES = [
     (r"素材路径|旧目录名", "material-path"),
     (r"slug「", "slug-dup"),
     (r"演化账", "evolution-ledger"),
+    (r"回链", "upward-link"),
     (r"素材/脚本带 YAML 头", "material-header"),
     (r"YAML", "yaml-parse"),
 ]

@@ -451,6 +451,17 @@ def case_tombstone_generated(tmp):
             f"缺碑提示={missing} 正文={wrote} 头={yaml_ok} 无外键={no_fk} 复查={clean}")
 
 
+def case_upward_link_required(tmp):
+    """回链是导航提示：地图列了它、卡里没回链 → 报（成员真相在地图清单，提示在卡里）。"""
+    agg = card("地图卡", body="> 地图卡结论\n\n> 依据：fixture\n\n## 模块边界\n- [[alpha]]\n")
+    root = make_kb(tmp, {
+        "personal/agg.md": agg,
+        "personal/alpha.md": card("甲卡", body="> 甲卡结论\n\n> 依据：fixture\n\n正文一行。\n"),
+    }, index(["| 地图卡 | 地图卡结论 | personal/agg.md |", "| 甲卡 | 甲卡结论 | personal/alpha.md |"]))
+    rc, out = run(CHECK, root)
+    return (rc == 0 and "卡里没有回链" in out), f"rc={rc}"
+
+
 def case_search_shows_maps(tmp):
     """反向导航由检索给：命中的卡挂在哪些聚合卡上，输出里直接带一行。"""
     agg = card("地图卡", body="> 地图卡结论\n\n> 依据：fixture\n\n## 模块边界\n- [[alpha]]\n")
@@ -499,6 +510,7 @@ CASES = [
     case_tombstone_generated,
     case_fence_not_aggregate,
     case_new_card_top,
+    case_upward_link_required,
     case_search_shows_maps,
     case_search_rank,
     case_search_cjk,
