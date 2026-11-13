@@ -430,6 +430,20 @@ def case_ledger_not_retired(tmp):
     return (rc == 0 and "退役要留账" not in out), f"rc={rc}"
 
 
+def case_ledger_retained_status(tmp):
+    """留档的退役卡必须自证：文件还在、账里记了退役，卡头就得写 `> 状态：`。"""
+    agg = card("汇总卡", body="> 汇总卡结论\n\n> 依据：fixture\n\n## 模块边界\n- 只管 fixture\n"
+                              "\n## 演化账\n\n| 日期 | 事件 | 卡 | 原因 | 去向 |\n|---|---|---|---|---|\n"
+                              "| 2026-10-12 | 退役 | `dead-card` | 结论被证伪 | 无（已证伪） |\n")
+    root = make_kb(tmp, {
+        "projects/alpha/agg.md": agg,
+        "projects/alpha/dead-card.md": card("旧卡", body="> 旧结论\n\n> 依据：fixture\n"),
+    }, index(["| 汇总卡 | 汇总卡结论 | alpha/agg.md |", "| 旧卡 | 旧结论 | alpha/dead-card.md |"],
+              section="alpha"))
+    rc, out = run(CHECK, root)
+    return (rc == 0 and "留档就必须自己说明它不在了" in out), f"rc={rc}"
+
+
 CASES = [
     case_baseline,
     case_missing_quote,
@@ -452,6 +466,7 @@ CASES = [
     case_ledger_missing,
     case_ledger_format,
     case_ledger_not_retired,
+    case_ledger_retained_status,
     case_fence_not_aggregate,
     case_search_rank,
     case_search_cjk,

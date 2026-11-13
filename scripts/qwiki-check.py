@@ -453,18 +453,23 @@ def check_evolution_ledger(root, cards, rows):
       ② 僵尸：账里写了退役，当前态区还挂着它（同一条知识既活又死）
       ③ 缺账：卡头已标「已被…取代 / 已并入」，全库却没有对应账行
       ④ 账只剩一处落点：非聚合卡不许自带演化账
+      ⑤ 留档自证：账里退役的卡还在库里，就必须有 `> 状态：` 说明它不在了
     """
     bad = []
     ledgers, row_slugs, cur_links, retired = {}, set(), {}, set()
+    exists, self_declared, ledger_retired = {}, set(), set()
     for rel in cards:
         slug = os.path.splitext(os.path.basename(rel))[0]
         body = split(open(os.path.join(root, rel), encoding="utf-8").read())[1]
         cur, ledger = split_ledger(body)
+        exists[slug] = rel
         is_agg = bool(re.search(r"(?m)^##\s*.*(模块边界|职责描述)", strip_fences(body)))
         cur_links[slug] = {m.group(1).strip().split("/")[-1] for m in LINK_RE.finditer(
             re.split(r"(?m)^##\s*相关\s*$", cur, maxsplit=1)[0])}
-        if rel.startswith("projects/") and RETIRED_RE.search(strip_fences(body)):
-            retired.add(slug)        # ③ 的原料：卡头自证写了「已被 X 取代 / 已并入 [[X]]」
+        if RETIRED_RE.search(strip_fences(body)):
+            self_declared.add(slug)  # 卡头自证退役（留档的卡必须自己说清楚）
+            if rel.startswith("projects/"):
+                retired.add(slug)    # ③ 的原料：卡头写了「已被 X 取代 / 已并入 [[X]]」
         if ledger is None:
             continue
         if not is_agg:
@@ -498,10 +503,16 @@ def check_evolution_ledger(root, cards, rows):
                 continue
             for s in LEDGER_CELL_SLUG_RE.findall(who):
                 row_slugs.add(s)
+                ledger_retired.add(s)
                 # ② 僵尸：账里已退役，当前态区还挂着
                 if s in cur_links.get(slug, set()):
                     bad.append(f"{rel}: 演化账记了 `{s}` 的{event}，当前态区却还挂着 "
                                f"[[{s}]] —— 同一条知识不能既活又死")
+    # ⑤ 留档的退役卡必须自证：它永远在 INDEX 里、永远可能被命中
+    for s in sorted(ledger_retired - self_declared):
+        if s in exists:
+            bad.append(f"{exists[s]}: 演化账里已退役，但卡头没有 `> 状态：已被…取代 / 已并入 / 已失效` "
+                       "自证 —— 退役卡一律留档，留档就必须自己说明它不在了")
     # ③ 缺账：卡头说了退役，账里没有这号。`personal/` 不查——那一段没有汇总卡层，
     #    随笔/方法论散挂 INDEX 是正常态，退役由卡头 `> 状态：` 自证即可。
     for slug in sorted(retired - row_slugs):
