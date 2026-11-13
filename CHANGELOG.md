@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.33.0 (2026-11-13)
+
+### Removed
+- **`note` 概念退役**：库里只有知识卡，不再有「随笔卡」这一种类
+  - `qwiki note` → **`qwiki add`**（建卡，默认落 `personal/`）
+  - `templates/note-general.md` → **`templates/card-general.md`**（通用卡 · 自由骨架）
+  - 用途表「随笔卡」→「通用卡」；`SCHEMA` 里 `personal/` 的描述从「个人笔记」改为「个人知识」
+
+### Added
+- **建卡流程写进 `SKILL.md` 的 `add` 节**：定用途 → 复制模板 → **定题** → 写身 → **补头** → 查族 → 挂载 → 跑投影
+  - **题在身前**：`title` + `>` 一句话结论必须写在知识身之前——先压成一句，写出来才不是流水账
+  - **元数据在身后**：`tags` / `summary` / `>` 依据要看完内容才定得准
+  - **查族时顺手自问退役**：挂载是退役的唯一触发点，过了那一刻基本不会再想起
+  - **登记不是写行**：INDEX 是投影，跑 `sync --write` 即可
+
+### Fixed
+- 模板表还留着已退役的 `type` 列 → 删列
+- `qwiki-tests.py` 里历次编辑残留的重复/死函数（`case_fence_not_aggregate` ×2、`case_ledger_not_retired` ×2、失效的 `case_ledger_retained_status`）→ 清掉
+
+- 版本 2.32.0 → 2.33.0
+
 ## 2.32.0 (2026-11-13)
 
 ### Changed

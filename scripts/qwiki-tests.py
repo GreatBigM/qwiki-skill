@@ -406,15 +406,15 @@ def case_ledger_format(tmp):
 
 
 def case_fence_not_aggregate(tmp):
-    """围栏代码块里的八段模板不算数：只记录模板的随笔卡不得被判成聚合卡。
+    """围栏代码块里的八段模板不算数：只记录模板的通用卡不得被判成聚合卡。
 
     判错的后果是具体报错：它会去要求正文里提到的独立卡补上行边。
     """
     body = ("> 记录八段模板\n\n> 依据：fixture\n\n```markdown\n## 模块边界\n## 职责描述\n```\n\n"
             "- 子卡示例 [[child]]\n")
-    root = make_kb(tmp, {"personal/note.md": card("模板记录", body=body),
+    root = make_kb(tmp, {"personal/memo.md": card("模板记录", body=body),
                          "personal/child.md": card("子卡")},
-                   index(["| 模板记录 | 记录八段模板 | personal/note.md |",
+                   index(["| 模板记录 | 记录八段模板 | personal/memo.md |",
                           "| 子卡 | 结论 | personal/child.md |"]))
     rc, out = run(CHECK, root)
     return rc == 0 and "上行边" not in out, f"rc={rc}"
@@ -450,44 +450,6 @@ def case_tombstone_generated(tmp):
     clean = "生成墓碑" not in out2 and "投影，不手写" not in out2 and "却登记在" not in out2
     return (missing and wrote and yaml_ok and no_fk and clean,
             f"缺碑提示={missing} 正文={wrote} 头={yaml_ok} 无外键={no_fk} 复查={clean}")
-
-
-def case_fence_not_aggregate(tmp):
-    """围栏代码块里的八段模板不算数：只记录模板的随笔卡不得被判成聚合卡。
-
-    判错的后果是具体报错：它会去要求正文里提到的独立卡补上行边。
-    """
-    body = ("> 记录八段模板\n\n> 依据：fixture\n\n```markdown\n## 模块边界\n## 职责描述\n```\n\n"
-            "- 子卡示例 [[child]]\n")
-    root = make_kb(tmp, {"personal/note.md": card("模板记录", body=body),
-                         "personal/child.md": card("子卡")},
-                   index(["| 模板记录 | 记录八段模板 | personal/note.md |",
-                          "| 子卡 | 结论 | personal/child.md |"]))
-    rc, out = run(CHECK, root)
-    return rc == 0 and "上行边" not in out, f"rc={rc}"
-
-
-def case_ledger_not_retired(tmp):
-    """`已并入 change xxx` 不是卡片退役：卡还活着，不该报缺账（假信号会淹掉真的）。"""
-    rec = card("审查卡", body="> 结论\n\n> 状态：已闭环 · 2026-10-12 · 反推结论已并入 change `tx-pool-drain`\n")
-    root = make_kb(tmp, {"projects/alpha/report.md": rec},
-                   index(["| 审查卡 | 结论 | alpha/report.md |"], section="alpha"))
-    rc, out = run(CHECK, root)
-    return (rc == 0 and "退役要留账" not in out), f"rc={rc}"
-
-
-def case_ledger_retained_status(tmp):
-    """留档的退役卡必须自证：文件还在、账里记了退役，管理头就得写 `> 状态：`。"""
-    agg = card("聚合卡", body="> 聚合卡结论\n\n> 依据：fixture\n\n## 模块边界\n- 只管 fixture\n"
-                              "\n## 演化账\n\n| 日期 | 事件 | 卡 | 原因 | 去向 |\n|---|---|---|---|---|\n"
-                              "| 2026-10-12 | 退役 | `dead-card` | 结论被证伪 | 无（已证伪） |\n")
-    root = make_kb(tmp, {
-        "projects/alpha/agg.md": agg,
-        "projects/alpha/dead-card.md": card("旧卡", body="> 旧结论\n\n> 依据：fixture\n"),
-    }, index(["| 聚合卡 | 聚合卡结论 | alpha/agg.md |", "| 旧卡 | 旧结论 | alpha/dead-card.md |"],
-              section="alpha"))
-    rc, out = run(CHECK, root)
-    return (rc == 0 and "留档就必须自己说明它不在了" in out), f"rc={rc}"
 
 
 def case_new_card_top(tmp):

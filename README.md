@@ -79,7 +79,7 @@ hermes skills install qwiki
 qwiki init              # 初始化知识库（创建 ~/qwiki/ 骨架 + INDEX.md）
 qwiki import <项目>     # 新项目入驻：AI 读 SDK → 建项目卡 → 登记 INDEX
 qwiki migrate <来源> [目标]  # 非当前版本知识入迁（旧库 / 笔记 / 项目 resource）
-qwiki note <标题>       # 随手笔记
+qwiki add <标题>        # 建一张卡
 qwiki explore [关键词]  # 知识检索
 qwiki sync              # 日常同步（一致性校验 + 防腐化 + 结构审视）
 qwiki status            # 查看知识库状态
