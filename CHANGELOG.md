@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.29.0 (2026-11-13)
+
+### Added
+- **退役信息进 YAML 头（双投影）**：`status: retired` ／ `retired: <日期>` ／ `superseded-by: <slug>` 由 `sync --write` 从账生成。头给机器（枚举 / 日期 / 外键，可严格校验），正文 `> 状态：已被 [[X]] 取代（日期）` 给人（点得进去、一定渲染）。两面都从同一条账派生，不构成第二真相
+  - `superseded-by` **写纯 slug 不写 `[[...]]`**：YAML 里的双链是第二种组织信息，`related:` 正是因此退役的
+  - `status` 枚举扩到 `draft|review|accepted|archived|retired`；后三个退役键**不手写**
+- `qwiki-check.py` 新增 **YAML 双投影**一致性：账里退役 ⇔ 头 `status: retired`；`retired` 日期与账一致；`superseded-by` 必须解析到存在的卡；手写 `status: retired` 而账里没这号 → 报
+- **公约外的键做了取舍**：`absorbed-into` → 改用 `superseded-by`；`category` → 与 `tags` 重复，废弃；`project` / `change` / `source` / `updated` → 视为来源锚点与时间戳，可留但**不参与归属与检索判定**
+
+### 测试
+- 「墓碑是账的投影」扩为两两面：正文状态行 + 头三件套 + 无接替者不写外键
+
+- 版本 2.28.0 → 2.29.0
+
 ## 2.28.0 (2026-11-13)
 
 ### Added

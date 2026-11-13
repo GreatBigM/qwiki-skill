@@ -458,13 +458,16 @@ def check_evolution_ledger(root, cards, rows):
       ③ 缺账：卡头已标「已被…取代 / 已并入」，全库却没有对应账行
       ④ 账只剩一处落点：非聚合卡不许自带演化账
       ⑤ 墓碑在位：账里退役的卡还在库里，就必须有 `> 状态：`（由 sync 生成，缺=没跑投影）
+      ⑥ YAML 双投影：`status: retired` / `retired` / `superseded-by` 与账一致（都是投影，不手写）
     """
     bad = []
     ledgers, row_slugs, cur_links, retired = {}, set(), {}, set()
     exists, self_declared, ledger_retired = {}, set(), set()
+    yaml_f, ledger_date = {}, {}
     for rel in cards:
         slug = os.path.splitext(os.path.basename(rel))[0]
-        body = split(open(os.path.join(root, rel), encoding="utf-8").read())[1]
+        fm, body = split(open(os.path.join(root, rel), encoding="utf-8").read())
+        yaml_f[slug] = fm_fields(fm)
         cur, ledger = split_ledger(body)
         exists[slug] = rel
         is_agg = is_aggregate(body)
@@ -501,6 +504,8 @@ def check_evolution_ledger(root, cards, rows):
             for s in LEDGER_CELL_SLUG_RE.findall(who):
                 row_slugs.add(s)
                 ledger_retired.add(s)
+                if s not in ledger_date or date >= ledger_date[s]:
+                    ledger_date[s] = date
                 # ② 僵尸：账里已退役，当前态区还挂着
                 if s in cur_links.get(slug, set()):
                     bad.append(f"{rel}: 演化账记了 `{s}` 的{event}，当前态区却还挂着 "
@@ -510,6 +515,23 @@ def check_evolution_ledger(root, cards, rows):
         if s in exists:
             bad.append(f"{exists[s]}: 演化账里已退役，卡头却没有 `> 状态：` —— "
                        "跑 `qwiki-sync.py <库根> --write` 生成墓碑（它是账的投影，不手写）")
+    # ⑥-YAML 双投影的第二面：`status` / `retired` / `superseded-by` 由账生成
+    for slug, yf in yaml_f.items():
+        st, rd, sb = (yf.get("status") or "").strip(), (yf.get("retired") or "").strip(), \
+                     (yf.get("superseded-by") or "").strip()
+        in_ledger = slug in ledger_retired
+        if st == "retired" and not in_ledger:
+            bad.append(f"{exists[slug]}: YAML `status: retired`，但全库没有对应的演化账行 —— "
+                       "它是投影，不手写")
+        if in_ledger and st != "retired":
+            bad.append(f"{exists[slug]}: 演化账里已退役，YAML 却是 `status: {st or '（缺）'}` —— "
+                       "跑 `qwiki-sync.py <库根> --write` 生成")
+        if in_ledger and rd and rd != ledger_date.get(slug):
+            bad.append(f"{exists[slug]}: YAML `retired: {rd}` 与账里的日期 {ledger_date.get(slug)} 不符"
+                       " —— 跑 sync 重生")
+        if sb and sb not in exists:
+            bad.append(f"{exists[slug]}: YAML `superseded-by: {sb}` 解析不到卡片 —— "
+                       "它是外键（纯 slug，不写 `[[...]]`），指向必须存在")
     # ③ 缺账：卡头说了退役，账里没有这号。`personal/` 不查——那一段没有聚合卡层，
     #    随笔/方法论散挂 INDEX 是正常态，退役由卡头 `> 状态：` 自证即可。
     for slug in sorted(retired - row_slugs):

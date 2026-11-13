@@ -104,11 +104,34 @@ def ledger_facts(root, cards):
     return facts
 
 
-def tombstone(fact, slugs):
-    """一条退役事实 → 卡头状态行。去处优先取「去向」里能解析到的 slug，退回归属的聚合卡。"""
-    d = fact["date"]
+def target_of(fact, slugs):
+    """去处的 slug：优先取「去向」里能解析到的，退回归属的聚合卡。"""
     cand = [x for x in qc.LEDGER_CELL_SLUG_RE.findall(fact["dest"]) if x in slugs]
-    target = cand[0] if cand else fact["hub"]
+    return cand[0] if cand else fact["hub"]
+
+
+def set_fm_fields(head, fields):
+    """把结构化字段写进 YAML 头（有则改、无则追加），其它键与顺序不动。"""
+    m = qc.FM_RE.match(head)
+    if not m:
+        return head, False
+    fm, changed = m.group(1).split("\n"), False
+    for k, v in fields.items():
+        idx = next((i for i, l in enumerate(fm) if re.match(rf"^{re.escape(k)}\s*:", l)), None)
+        line = f"{k}: {v}"
+        if idx is None:
+            fm.append(line)
+            changed = True
+        elif fm[idx].strip() != line:
+            fm[idx] = line
+            changed = True
+    return (("---\n" + "\n".join(fm) + "\n---\n"), True) if changed else (head, False)
+
+
+def tombstone(fact, slugs):
+    """一条退役事实 → 卡头状态行（人读的一面）。"""
+    d = fact["date"]
+    target = target_of(fact, slugs)
     if fact["event"] == "退役":
         head = f"已退役（{d}）"
     elif fact["event"] == "并入":
@@ -152,9 +175,14 @@ def plan_tombstones(root, cards):
         text = open(path, encoding="utf-8").read()
         m = qc.FM_RE.match(text)
         head, body = (text[:m.end()], text[m.end():]) if m else ("", text)
-        new_body, changed = set_status(body, tombstone(f, slugs))
-        if changed:
-            plan.append((rel, path, head + new_body, tombstone(f, slugs)))
+        line = tombstone(f, slugs)
+        new_body, ch1 = set_status(body, line)
+        fields = {"status": "retired", "retired": f["date"]}
+        if f["event"] != "退役":
+            fields["superseded-by"] = target_of(f, slugs)
+        new_head, ch2 = set_fm_fields(head, fields)
+        if ch1 or ch2:
+            plan.append((rel, path, new_head + new_body, line))
     return plan
 
 

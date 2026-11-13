@@ -431,7 +431,7 @@ def case_ledger_not_retired(tmp):
 
 
 def case_tombstone_generated(tmp):
-    """墓碑是账的投影：账里记了退役 → 先报「缺碑」，跑 sync 后自动写进旧卡卡头。"""
+    """墓碑是账的投影（两两面）：正文 `> 状态：` + YAML `status/retired`，sync 自动写入。"""
     agg = card("聚合卡", body="> 聚合卡结论\n\n> 依据：fixture\n\n## 模块边界\n- 只管 fixture\n"
                               "\n## 演化账\n\n| 日期 | 事件 | 卡 | 原因 | 去向 |\n|---|---|---|---|---|\n"
                               "| 2026-10-12 | 退役 | `dead-card` | 结论被证伪 | 无（已证伪） |\n")
@@ -445,9 +445,12 @@ def case_tombstone_generated(tmp):
     run(SYNC, root, "--write")
     body = read(root, "projects/alpha/dead-card.md")
     wrote = "> 状态：已退役（2026-10-12）——结论被证伪" in body
+    yaml_ok = "status: retired" in body and "retired: 2026-10-12" in body
+    no_fk = "superseded-by" not in body          # 无接替者 ⇒ 不写外键
     _, out2 = run(CHECK, root)
-    clean = "生成墓碑" not in out2 and "却登记在" not in out2
-    return (missing and wrote and clean, f"缺碑提示={missing} 已生成={wrote} 复查={clean}")
+    clean = "生成墓碑" not in out2 and "投影，不手写" not in out2 and "却登记在" not in out2
+    return (missing and wrote and yaml_ok and no_fk and clean,
+            f"缺碑提示={missing} 正文={wrote} 头={yaml_ok} 无外键={no_fk} 复查={clean}")
 
 
 def case_fence_not_aggregate(tmp):
