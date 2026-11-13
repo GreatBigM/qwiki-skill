@@ -425,7 +425,20 @@ LEDGER_CELL_SLUG_RE = re.compile(r"`([a-z0-9][a-z0-9-]*)`")
 # 「这张卡退役了」的卡头自证。**只认卡级信号**：`已并入 change xxx` / `已并入 xxx`（无链接）
 # 说的是措施或 change 的去向，卡本身还活着（"反推结论已并入 change" 属此类）——
 # 判成退役会天天报假缺账，把真信号淹掉（健康模型最怕这个）。
-RETIRED_RE = re.compile(r"(?m)^>.*?状态.*?(?:已被.*?取代|已并入\s*\[\[|已失效)")
+RETIRED_RE = re.compile(r"(?m)^>.*?状态.*?(?:已被.*?取代|已并入\s*\[\[|已失效|已退役)")
+
+
+def parse_ledger_rows(text):
+    """演化账表格 → [[日期, 事件, 卡, 原因, 去向]]（按出现顺序，坏行留给 check 报）。"""
+    rows = []
+    for line in text.split("\n"):
+        if not line.startswith("|") or set(line.strip()) <= set("|-: "):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if cells and cells[0] in ("日期", ""):
+            continue
+        rows.append(cells)
+    return rows
 
 
 def split_ledger(body):
@@ -444,7 +457,7 @@ def check_evolution_ledger(root, cards, rows):
       ② 僵尸：账里写了退役，当前态区还挂着它（同一条知识既活又死）
       ③ 缺账：卡头已标「已被…取代 / 已并入」，全库却没有对应账行
       ④ 账只剩一处落点：非聚合卡不许自带演化账
-      ⑤ 留档自证：账里退役的卡还在库里，就必须有 `> 状态：` 说明它不在了
+      ⑤ 墓碑在位：账里退役的卡还在库里，就必须有 `> 状态：`（由 sync 生成，缺=没跑投影）
     """
     bad = []
     ledgers, row_slugs, cur_links, retired = {}, set(), {}, set()
@@ -467,14 +480,7 @@ def check_evolution_ledger(root, cards, rows):
             bad.append(f"{rel}: 非聚合卡不该有演化账 —— 账记在这块知识的**聚合卡**里，"
                        "本卡只留 `> 状态：` 与就地修正标注")
         ledgers[rel] = ledger
-        n = 0
-        for line in ledger.split("\n"):
-            if not line.startswith("|") or set(line.strip()) <= set("|-: "):
-                continue
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if cells and cells[0] in ("日期", ""):
-                continue  # 表头
-            n += 1
+        for n, cells in enumerate(parse_ledger_rows(ledger), 1):
             if len(cells) != 5:
                 bad.append(f"{rel}: 演化账第 {n} 个数据行是 {len(cells)} 列 —— "
                            "应为 5 列「日期｜事件｜卡｜原因｜去向」")
@@ -502,8 +508,8 @@ def check_evolution_ledger(root, cards, rows):
     # ⑤ 留档的退役卡必须自证：它永远在 INDEX 里、永远可能被命中
     for s in sorted(ledger_retired - self_declared):
         if s in exists:
-            bad.append(f"{exists[s]}: 演化账里已退役，但卡头没有 `> 状态：已被…取代 / 已并入 / 已失效` "
-                       "自证 —— 退役卡一律留档，留档就必须自己说明它不在了")
+            bad.append(f"{exists[s]}: 演化账里已退役，卡头却没有 `> 状态：` —— "
+                       "跑 `qwiki-sync.py <库根> --write` 生成墓碑（它是账的投影，不手写）")
     # ③ 缺账：卡头说了退役，账里没有这号。`personal/` 不查——那一段没有聚合卡层，
     #    随笔/方法论散挂 INDEX 是正常态，退役由卡头 `> 状态：` 自证即可。
     for slug in sorted(retired - row_slugs):

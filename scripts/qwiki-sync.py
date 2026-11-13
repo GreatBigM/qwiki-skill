@@ -81,6 +81,83 @@ IDX_HEAD = "| 标题 | 总结 | 文件 | 分类 |"
 IDX_SEP = "|------|------|------|------|"
 
 
+def ledger_facts(root, cards):
+    """全库演化账 → {slug: 最新一条退役事实}。**唯一权威在聚合卡的账里**。"""
+    facts = {}
+    for rel in cards:
+        body = qc.split(open(os.path.join(root, rel), encoding="utf-8").read())[1]
+        _, led = qc.split_ledger(body)
+        if led is None:
+            continue
+        hub = os.path.splitext(os.path.basename(rel))[0]
+        for cells in qc.parse_ledger_rows(led):
+            if len(cells) != 5:
+                continue
+            date, event, who, why, dest = cells
+            if event == "改判" or who == "本卡":
+                continue
+            for slug in qc.LEDGER_CELL_SLUG_RE.findall(who):
+                old = facts.get(slug)
+                if old is None or date >= old["date"]:
+                    facts[slug] = {"date": date, "event": event, "reason": why,
+                                   "dest": dest, "hub": hub}
+    return facts
+
+
+def tombstone(fact, slugs):
+    """一条退役事实 → 卡头状态行。去处优先取「去向」里能解析到的 slug，退回归属的聚合卡。"""
+    d = fact["date"]
+    cand = [x for x in qc.LEDGER_CELL_SLUG_RE.findall(fact["dest"]) if x in slugs]
+    target = cand[0] if cand else fact["hub"]
+    if fact["event"] == "退役":
+        head = f"已退役（{d}）"
+    elif fact["event"] == "并入":
+        head = f"已并入 [[{target}]]（{d}）"
+    else:
+        head = f"已被 [[{target}]] 取代（{d}）"
+    why = fact["reason"].strip()
+    return f"> 状态：{head}" + (f"——{why}" if why else "")
+
+
+def set_status(body, line):
+    """把状态行放进 H1 后的 `>` 块：已有则替换，没有则插在结论行之后（结论仍占首行，INDEX 投影不变）。"""
+    lines = body.split("\n")
+    h1 = next((i for i, l in enumerate(lines) if l.startswith("# ")), None)
+    if h1 is None:
+        return body, False
+    stop = next((i for i, l in enumerate(lines) if i > h1 and l.startswith("## ")), len(lines))
+    blk = [i for i in range(h1 + 1, stop) if lines[i].startswith(">")]
+    if not blk:
+        return body, False
+    old = next((i for i in blk if "状态：" in lines[i] or "状态:" in lines[i]), None)
+    if old is not None:
+        if lines[old].rstrip() == line:
+            return body, False
+        lines[old] = line
+        return "\n".join(lines), True
+    lines[blk[0] + 1:blk[0] + 1] = [">", line]
+    return "\n".join(lines), True
+
+
+def plan_tombstones(root, cards):
+    """算要把哪些墓碑写进卡头（只算不写，预览模式也能报）。"""
+    slugs = {os.path.splitext(os.path.basename(r))[0] for r in cards}
+    facts = ledger_facts(root, cards)
+    plan = []
+    for rel in cards:
+        f = facts.get(os.path.splitext(os.path.basename(rel))[0])
+        if not f:
+            continue
+        path = os.path.join(root, rel)
+        text = open(path, encoding="utf-8").read()
+        m = qc.FM_RE.match(text)
+        head, body = (text[:m.end()], text[m.end():]) if m else ("", text)
+        new_body, changed = set_status(body, tombstone(f, slugs))
+        if changed:
+            plan.append((rel, path, head + new_body, tombstone(f, slugs)))
+    return plan
+
+
 def main(argv):
     root = os.path.expanduser(next((a for a in argv if not a.startswith("-")), "~/qwiki"))
     write = "--write" in argv
@@ -196,7 +273,11 @@ def main(argv):
           f"模式 {'写入' if write else '预览（加 --write 落盘）'}\n")
     print(f"  标题列修正 {stat['title']} ｜ 总结列修正 {stat['summary']} ｜ "
           f"文件列归一 {stat['path']} ｜ 分类列修正 {stat['facets']}")
-    print(f"  补登记 {len(added)} ｜ 重复行删除 {len(dropped)} ｜ 需人判 {len(manual)}")
+    tplan = plan_tombstones(root, cards)
+    print(f"  补登记 {len(added)} ｜ 墓碑生成 {len(tplan)} ｜ 重复行删除 {len(dropped)} ｜ "
+          f"需人判 {len(manual)}")
+    for rel, _, _, line in tplan:
+        print(f"      · {rel}: {line}")
     for group in (added, dropped, dead, manual):
         for item in group:
             print(f"      · {item}")
@@ -204,6 +285,11 @@ def main(argv):
     if not write:
         print("\n预览模式，未改任何文件。")
     else:
+        for _, path, content, _ in tplan:
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                fh.write(content)
+            os.replace(tmp, path)
         tmp = index_path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             fh.write("\n".join(out))
