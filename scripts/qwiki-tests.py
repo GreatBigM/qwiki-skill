@@ -406,18 +406,17 @@ def case_ledger_format(tmp):
 
 
 def case_fence_not_aggregate(tmp):
-    """围栏代码块里的八段模板不算数：只记录模板的通用卡不得被判成聚合卡。
+    """围栏代码块里的八段模板不算数：只记录模板的卡不得被判成聚合卡。
 
-    判错的后果是具体报错：它会去要求正文里提到的独立卡补上行边。
+    可观测量：它是独立卡时，自带 `## 演化账` 会被报「非聚合卡不该有演化账」；
+    若被误判成聚合卡，这条就不会出现。
     """
     body = ("> 记录八段模板\n\n> 依据：fixture\n\n```markdown\n## 模块边界\n## 职责描述\n```\n\n"
-            "- 子卡示例 [[child]]\n")
-    root = make_kb(tmp, {"personal/memo.md": card("模板记录", body=body),
-                         "personal/child.md": card("子卡")},
-                   index(["| 模板记录 | 记录八段模板 | personal/memo.md |",
-                          "| 子卡 | 结论 | personal/child.md |"]))
+            "## 演化账\n\n| 日期 | 事件 | 卡 | 原因 | 去向 |\n|---|---|---|---|---|\n")
+    root = make_kb(tmp, {"personal/memo.md": card("模板记录", body=body)},
+                   index(["| 模板记录 | 记录八段模板 | personal/memo.md |"]))
     rc, out = run(CHECK, root)
-    return rc == 0 and "上行边" not in out, f"rc={rc}"
+    return (rc == 0 and "非聚合卡不该有演化账" in out), f"rc={rc}"
 
 
 def case_ledger_not_retired(tmp):
@@ -450,6 +449,20 @@ def case_tombstone_generated(tmp):
     clean = "生成墓碑" not in out2 and "投影，不手写" not in out2 and "却登记在" not in out2
     return (missing and wrote and yaml_ok and no_fk and clean,
             f"缺碑提示={missing} 正文={wrote} 头={yaml_ok} 无外键={no_fk} 复查={clean}")
+
+
+def case_search_shows_maps(tmp):
+    """反向导航由检索给：命中的卡挂在哪些聚合卡上，输出里直接带一行。"""
+    agg = card("地图卡", body="> 地图卡结论\n\n> 依据：fixture\n\n## 模块边界\n- [[alpha]]\n")
+    root = make_kb(tmp, {
+        "personal/agg.md": agg,
+        "personal/alpha.md": card("甲卡", body="> 甲卡结论\n\n> 依据：fixture\n\nRX 聚合展开。\n"),
+    }, index(["| 地图卡 | 地图卡结论 | personal/agg.md |", "| 甲卡 | 甲卡结论 | personal/alpha.md |"]))
+    rc, out = run(SEARCH, root, "RX 聚合", "--json")
+    import json as _json
+    data = _json.loads(out)
+    got = data["results"][0]["maps"] if data["results"] else []
+    return rc == 0 and got == ["agg"], f"rc={rc} maps={got}"
 
 
 def case_new_card_top(tmp):
@@ -486,6 +499,7 @@ CASES = [
     case_tombstone_generated,
     case_fence_not_aggregate,
     case_new_card_top,
+    case_search_shows_maps,
     case_search_rank,
     case_search_cjk,
     case_search_body_only,

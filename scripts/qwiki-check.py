@@ -379,7 +379,7 @@ def check_slug_unique(root, cards, rows):
     """slug 全库唯一（§命名约定 3）：同名族（同一角色在多项目各有一张）一律加项目前缀。
 
     `[[slug]]` 靠 slug 解析，而解析处 `tgt.split("/")[-1]` 落进一个**集合**——
-    重名在链接解析里是**静默**的：两边都"解析成功"，入链、网视图、上行边归属
+    重名在链接解析里是**静默**的：两边都"解析成功"，入链、网视图、归属判定
     却全指向不明。所以单列一条断言（2026-10-13：两个项目各有一张
     aic8800-wifi-driver.md，全靠人工跑全库双链图才挖出来）。
     """
@@ -392,35 +392,6 @@ def check_slug_unique(root, cards, rows):
         for s, ps in sorted(seen.items()) if len(ps) > 1
     ]
     return "slug 全库唯一（同名族加项目前缀）", not bad, bad
-
-
-def check_upward_links(root, cards, rows):
-    """检索双向可达：聚合卡**在正文段里列出的**独立卡子卡，须有一条链接指回它。
-
-    组织面天生是"聚合卡挂子卡"的单向可见；不补上行边，检索从细节命中后就回不去
-    （只能退回 INDEX 重查）。判据只认**正文段（`## 相关` 之前）**里列出的子卡——
-    聚合卡「相关」段里的横向引用不算挂载（那是直链）。上行边的措辞不校验。
-    """
-    kinds, out_all, declared = {}, {}, {}
-    for rel in cards:
-        text = open(os.path.join(root, rel), encoding="utf-8").read()
-        slug = os.path.splitext(os.path.basename(rel))[0]
-        body = split(text)[1]
-        kinds[slug] = "聚合卡" if is_aggregate(body) else "独立卡"
-        out_all[slug] = {m.group(1).strip().split("/")[-1]
-                         for m in LINK_RE.finditer(strip_code(text))}
-        head = re.split(r"(?m)^##\s*相关\s*$", strip_code(body), maxsplit=1)[0]
-        declared[slug] = {m.group(1).strip().split("/")[-1] for m in LINK_RE.finditer(head)}
-    bad = []
-    for a, kind in kinds.items():
-        if kind != "聚合卡":
-            continue
-        for c in sorted(declared[a] - {a}):
-            if kinds.get(c) != "独立卡":
-                continue
-            if a not in out_all.get(c, set()):
-                bad.append(f"[[{c}]] 是聚合卡 [[{a}]] 正文里列出的子卡，但没有上行边（检索回不去）")
-    return "检索双向可达（聚合卡子卡有上行边）", not bad, bad
 
 
 LEDGER_HEAD_RE = re.compile(r"(?m)^##\s*演化账")
@@ -713,7 +684,6 @@ CHECKS = [
     (check_material_paths, "spec"),
     (check_naming, "spec"),
     (check_slug_unique, "spec"),
-    (check_upward_links, "spec"),
     (check_evolution_ledger, "spec"),
     (check_material_no_header, "spec"),
     (check_tag_facets, "spec"),
@@ -735,7 +705,6 @@ SPEC_CODES = [
     (r"不是卡片|带项目前缀", "links"),
     (r"素材路径|旧目录名", "material-path"),
     (r"slug「", "slug-dup"),
-    (r"上行边", "upward-link"),
     (r"演化账", "evolution-ledger"),
     (r"素材/脚本带 YAML 头", "material-header"),
     (r"YAML", "yaml-parse"),

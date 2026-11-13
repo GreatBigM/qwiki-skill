@@ -76,15 +76,21 @@ hermes skills install qwiki
 ## 快速上手
 
 ```bash
-qwiki init              # 初始化知识库（创建 ~/qwiki/ 骨架 + INDEX.md）
-qwiki import <项目>     # 新项目入驻：AI 读 SDK → 建项目卡 → 登记 INDEX
-qwiki migrate <来源> [目标]  # 非当前版本知识入迁（旧库 / 笔记 / 项目 resource）
-qwiki add <标题>        # 建一张卡
-qwiki explore [关键词]  # 知识检索
-qwiki sync              # 日常同步（一致性校验 + 防腐化 + 结构审视）
-qwiki status            # 查看知识库状态
-qwiki delete <项目>     # 项目退出
-qwiki deinit            # 全局拆除
+# 卡级（一张卡的一生）
+qwiki add <标题>              # 建卡：模板 → 管理头 + 知识身
+qwiki mount <卡> <地图>       # 挂载：写进地图的当前态区
+qwiki edit <卡>               # 改卡：就地改身/头，推翻旧结论则就地标注
+qwiki retire <卡> <原因>      # 退役：账一行 + 当前态区减一行 → 墓碑由 sync 生成
+qwiki explore [关键词]        # 检索：INDEX 匹配 → 地图反查 → 沿图走
+qwiki sync                    # 核：重建投影（INDEX / 墓碑 / YAML）+ 体检
+
+# 库级（批量形态）
+qwiki init                    # 建空库骨架
+qwiki import <项目>           # 批量建卡的开头：项目卡 + 目录骨架
+qwiki migrate <来源> [目标]    # 批量建卡：旧库 / 项目 resource / 笔记
+qwiki delete <项目>           # 项目退出（文件在 git 历史里）
+qwiki status                  # 数卡
+qwiki deinit                  # 整库拆除
 ```
 
 ## 仓库结构
@@ -92,7 +98,7 @@ qwiki deinit            # 全局拆除
 ```
 qwiki-skill/
 ├── README.md / install.sh / CHANGELOG.md   ← 仓库说明 / 安装 / 版本历史
-├── SKILL.md                                ← 操作手册（九操作路由 + 详细步骤，仓库根即 skill）
+├── SKILL.md                                ← 操作手册（卡级六动作 + 库级六项，仓库根即 skill）
 ├── SCHEMA.md                               ← 宪法（知识库目标态的唯一真相源，随安装拷贝）
 ├── templates/                              ← 卡片模板
 ├── references/                             ← 决策原因 / hook 机制 / 批量修卡 playbook

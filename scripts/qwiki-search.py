@@ -134,6 +134,44 @@ def score_row(row, q_tokens, phrase, in_body):
     return score
 
 
+def _checker():
+    """复用 qwiki-check.py 的解析口径（呈现判定只有一处实现）。"""
+    import importlib.util
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location("qwiki_check", os.path.join(here, "qwiki-check.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def maps_of(root):
+    """{卡 slug: [聚合卡 slug...]} —— 反向导航：这张卡挂在哪几张地图上。
+
+    组成**单向**（地图 → 卡），所以反向由这里反推，卡里不写回链。
+    """
+    try:
+        qc = _checker()
+    except Exception:
+        return {}
+    out = {}
+    for rel in qc.card_files(root):
+        try:
+            text = open(os.path.join(root, rel), encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        _, body = qc.split(text)
+        if not qc.is_aggregate(body):
+            continue
+        head = re.split(r"(?m)^##\s*相关\s*$", qc.strip_code(body), maxsplit=1)[0]
+        slug = os.path.splitext(os.path.basename(rel))[0]
+        for m in qc.LINK_RE.finditer(head):
+            t = m.group(1).strip().split("/")[-1]
+            bucket = out.setdefault(t, [])
+            if slug not in bucket:
+                bucket.append(slug)
+    return out
+
+
 def main(argv):
     flags, words, root, limit, facets = set(), [], None, 10, []
     i = 0
@@ -192,13 +230,15 @@ def main(argv):
             continue
         scored.append((s, r, in_body))
     scored.sort(key=lambda x: -x[0])
+    maps = maps_of(root) if scored else {}
 
     if "--json" in flags:
         print(json.dumps({
             "query": query,
             "facets": facets,
             "results": [{"path": r["path"], "title": r["title"], "summary": r["summary"],
-                         "facets": r["facets"], "score": round(s, 1), "body": b}
+                         "facets": r["facets"], "score": round(s, 1), "body": b,
+                         "maps": maps.get(os.path.splitext(os.path.basename(r["path"]))[0], [])}
                         for s, r, b in scored[:limit]],
         }, ensure_ascii=False, indent=2))
         return 0
@@ -212,6 +252,9 @@ def main(argv):
     for n, (s, r, b) in enumerate(scored[:limit], 1):
         print(f"  {n}. {r['path']}   [{s:.1f}]" + ("  ·正文命中" if b else ""))
         print(f"     {r['title']}")
+        mp = maps.get(os.path.splitext(os.path.basename(r["path"]))[0])
+        if mp:
+            print(f"     地图：{' · '.join(mp)}")
         if r["summary"]:
             print(f"     > {r['summary'][:90]}")
         if r["facets"] and r["facets"] != "-/-/-":
