@@ -211,10 +211,10 @@ def check_card_headers(root, cards, rows):
         elif PROV_RE.match(first):
             bad.append(f"{rel}: H1 后首行是出处/状态（{first[:24]}…），一句话结论应在前；出处另起 `>` 段")
         if not re.search(r"(?m)^>\s*\**\s*(依据|状态|来源|change|口径)", body):
-            bad.append(f"{rel}: 缺 `> 依据`（或 来源/change/口径）与 `> 状态` 之一，卡头无法自证")
+            bad.append(f"{rel}: 缺 `> 依据`（或 来源/change/口径）与 `> 状态` 之一，管理头无法自证")
         for m in re.finditer(r"(?m)^##\s*(关联|参考|参见|相关链接|互链)\s*$", body):
             bad.append(f"{rel}: 相关段标题须为 `## 相关`（现为 {m.group(0).strip()}）")
-    return "卡片头部（H1/title 同串 / `>` 结论行 / 依据·状态）", not bad, bad
+    return "管理头（H1/title 同串 / `>` 结论行 / 依据·状态）", not bad, bad
 
 
 def check_index_entries(root, cards, rows):
@@ -422,7 +422,7 @@ def check_upward_links(root, cards, rows):
 LEDGER_HEAD_RE = re.compile(r"(?m)^##\s*演化账")
 LEDGER_EVENTS = ("并入", "取代", "退役", "改判")
 LEDGER_CELL_SLUG_RE = re.compile(r"`([a-z0-9][a-z0-9-]*)`")
-# 「这张卡退役了」的卡头自证。**只认卡级信号**：`已并入 change xxx` / `已并入 xxx`（无链接）
+# 「这张卡退役了」的管理头自证。**只认卡级信号**：`已并入 change xxx` / `已并入 xxx`（无链接）
 # 说的是措施或 change 的去向，卡本身还活着（"反推结论已并入 change" 属此类）——
 # 判成退役会天天报假缺账，把真信号淹掉（健康模型最怕这个）。
 RETIRED_RE = re.compile(r"(?m)^>.*?状态.*?(?:已被.*?取代|已并入\s*\[\[|已失效|已退役)")
@@ -455,7 +455,7 @@ def check_evolution_ledger(root, cards, rows):
     四件事，全是"账记不成"的口径缺陷，不查"该不该记"（那是人的判断）：
       ① 行格式（5 列 / 日期 / 事件词 / 原因 / 去向）
       ② 僵尸：账里写了退役，当前态区还挂着它（同一条知识既活又死）
-      ③ 缺账：卡头已标「已被…取代 / 已并入」，全库却没有对应账行
+      ③ 缺账：管理头已标「已被…取代 / 已并入」，全库却没有对应账行
       ④ 账只剩一处落点：非聚合卡不许自带演化账
       ⑤ 墓碑在位：账里退役的卡还在库里，就必须有 `> 状态：`（由 sync 生成，缺=没跑投影）
       ⑥ YAML 双投影：`status: retired` / `retired` / `superseded-by` 与账一致（都是投影，不手写）
@@ -474,9 +474,9 @@ def check_evolution_ledger(root, cards, rows):
         cur_links[slug] = {m.group(1).strip().split("/")[-1] for m in LINK_RE.finditer(
             re.split(r"(?m)^##\s*相关\s*$", cur, maxsplit=1)[0])}
         if RETIRED_RE.search(strip_fences(body)):
-            self_declared.add(slug)  # 卡头自证退役（留档的卡必须自己说清楚）
+            self_declared.add(slug)  # 管理头自证退役（留档的卡必须自己说清楚）
             if rel.startswith("projects/"):
-                retired.add(slug)    # ③ 的原料：卡头写了「已被 X 取代 / 已并入 [[X]]」
+                retired.add(slug)    # ③ 的原料：管理头写了「已被 X 取代 / 已并入 [[X]]」
         if ledger is None:
             continue
         if not is_agg:
@@ -513,7 +513,7 @@ def check_evolution_ledger(root, cards, rows):
     # ⑤ 留档的退役卡必须自证：它永远在 INDEX 里、永远可能被命中
     for s in sorted(ledger_retired - self_declared):
         if s in exists:
-            bad.append(f"{exists[s]}: 演化账里已退役，卡头却没有 `> 状态：` —— "
+            bad.append(f"{exists[s]}: 演化账里已退役，管理头却没有 `> 状态：` —— "
                        "跑 `qwiki-sync.py <库根> --write` 生成墓碑（它是账的投影，不手写）")
     # ⑥-YAML 双投影的第二面：`status` / `retired` / `superseded-by` 由账生成
     for slug, yf in yaml_f.items():
@@ -532,10 +532,10 @@ def check_evolution_ledger(root, cards, rows):
         if sb and sb not in exists:
             bad.append(f"{exists[slug]}: YAML `superseded-by: {sb}` 解析不到卡片 —— "
                        "它是外键（纯 slug，不写 `[[...]]`），指向必须存在")
-    # ③ 缺账：卡头说了退役，账里没有这号。`personal/` 不查——那一段没有聚合卡层，
-    #    随笔/方法论散挂 INDEX 是正常态，退役由卡头 `> 状态：` 自证即可。
+    # ③ 缺账：管理头说了退役，账里没有这号。`personal/` 不查——那一段没有聚合卡层，
+    #    随笔/方法论散挂 INDEX 是正常态，退役由管理头 `> 状态：` 自证即可。
     for slug in sorted(retired - row_slugs):
-        bad.append(f"{slug}: 卡头标了「已被…取代 / 已并入」，但全库没有一条演化账行 —— "
+        bad.append(f"{slug}: 管理头标了「已被…取代 / 已并入」，但全库没有一条演化账行 —— "
                    "退役要留账（记在上级聚合卡 `## 演化账`）")
     return f"演化账（{len(ledgers)} 张聚合卡）", not bad, bad
 

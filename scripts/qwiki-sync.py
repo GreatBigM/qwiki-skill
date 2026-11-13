@@ -129,7 +129,7 @@ def set_fm_fields(head, fields):
 
 
 def tombstone(fact, slugs):
-    """一条退役事实 → 卡头状态行（人读的一面）。"""
+    """一条退役事实 → 管理头状态行（人读的一面）。"""
     d = fact["date"]
     target = target_of(fact, slugs)
     if fact["event"] == "退役":
@@ -163,7 +163,7 @@ def set_status(body, line):
 
 
 def plan_tombstones(root, cards):
-    """算要把哪些墓碑写进卡头（只算不写，预览模式也能报）。"""
+    """算要把哪些墓碑写进管理头（只算不写，预览模式也能报）。"""
     slugs = {os.path.splitext(os.path.basename(r))[0] for r in cards}
     facts = ledger_facts(root, cards)
     plan = []

@@ -385,7 +385,7 @@ def case_ledger_zombie(tmp):
 
 
 def case_ledger_missing(tmp):
-    """卡头标了「已被…取代」但全库无账 → 报缺账（退役不许静默）。"""
+    """管理头标了「已被…取代」但全库无账 → 报缺账（退役不许静默）。"""
     dead = card("旧卡", body="> 旧结论\n\n> 状态：已被 [[live]] 取代（2026-10-12）\n")
     root = make_kb(tmp, {"projects/alpha/dead.md": dead, "projects/alpha/live.md": card("新卡")},
                    index(["| 旧卡 | 旧结论 | alpha/dead.md |",
@@ -478,7 +478,7 @@ def case_ledger_not_retired(tmp):
 
 
 def case_ledger_retained_status(tmp):
-    """留档的退役卡必须自证：文件还在、账里记了退役，卡头就得写 `> 状态：`。"""
+    """留档的退役卡必须自证：文件还在、账里记了退役，管理头就得写 `> 状态：`。"""
     agg = card("聚合卡", body="> 聚合卡结论\n\n> 依据：fixture\n\n## 模块边界\n- 只管 fixture\n"
                               "\n## 演化账\n\n| 日期 | 事件 | 卡 | 原因 | 去向 |\n|---|---|---|---|---|\n"
                               "| 2026-10-12 | 退役 | `dead-card` | 结论被证伪 | 无（已证伪） |\n")
