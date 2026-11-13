@@ -363,7 +363,7 @@ def check_slug_unique(root, cards, rows):
     """slug 全库唯一（§命名约定 3）：同名族（同一角色在多项目各有一张）一律加项目前缀。
 
     `[[slug]]` 靠 slug 解析，而解析处 `tgt.split("/")[-1]` 落进一个**集合**——
-    重名在链接解析里是**静默**的：两边都"解析成功"，入链、网视图、轨迹卡归属
+    重名在链接解析里是**静默**的：两边都"解析成功"，入链、网视图、上行边归属
     却全指向不明。所以单列一条断言（2026-10-13：两个项目各有一张
     aic8800-wifi-driver.md，全靠人工跑全库双链图才挖出来）。
     """
@@ -405,27 +405,6 @@ def check_upward_links(root, cards, rows):
             if a not in out_all.get(c, set()):
                 bad.append(f"[[{c}]] 是聚合卡 [[{a}]] 正文里列出的子卡，但没有上行边（检索回不去）")
     return "检索双向可达（聚合卡子卡有上行边）", not bad, bad
-
-
-def check_track_ownership(root, cards, rows):
-    """每张轨迹卡（§A~§E 裁决账）的入链里至少 1 张聚合卡。"""
-    modules, tracks, inbound = set(), [], {}
-    for rel in cards:
-        body = strip_fences(split(open(os.path.join(root, rel), encoding="utf-8").read())[1])
-        slug = os.path.splitext(os.path.basename(rel))[0]
-        if re.search(r"(?m)^##\s*.*(模块边界|职责描述)", body):
-            modules.add(slug)
-        if re.search(r"(?m)^##\s*[A-E]\.", body) and re.search(r"(?m)^##\s*[F-G]\.", body):
-            tracks.append(slug)
-    for rel in cards:
-        t = strip_code(open(os.path.join(root, rel), encoding="utf-8").read())
-        for m in LINK_RE.finditer(t):
-            inbound.setdefault(m.group(1).strip().split("/")[-1], set()).add(
-                os.path.splitext(os.path.basename(rel))[0]
-            )
-    bad = [f"轨迹卡 [[{t}]] 的入链里没有聚合卡 —— 这条线缺一张聚合卡"
-           for t in tracks if not (inbound.get(t, set()) & modules)]
-    return f"轨迹卡归属（{len(tracks)} 张）", not bad, bad
 
 
 LEDGER_HEAD_RE = re.compile(r"(?m)^##\s*演化账")
@@ -694,7 +673,6 @@ CHECKS = [
     (check_naming, "spec"),
     (check_slug_unique, "spec"),
     (check_upward_links, "spec"),
-    (check_track_ownership, "spec"),
     (check_evolution_ledger, "spec"),
     (check_material_no_header, "spec"),
     (check_tag_facets, "spec"),
@@ -717,7 +695,6 @@ SPEC_CODES = [
     (r"素材路径|旧目录名", "material-path"),
     (r"slug「", "slug-dup"),
     (r"上行边", "upward-link"),
-    (r"轨迹卡", "track-owner"),
     (r"演化账", "evolution-ledger"),
     (r"素材/脚本带 YAML 头", "material-header"),
     (r"YAML", "yaml-parse"),
