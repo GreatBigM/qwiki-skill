@@ -34,7 +34,6 @@ PY = sys.executable
 
 CARD = """---
 title: {title}
-type: note
 date: 2026-10-22
 tags: {tags}
 ---

@@ -1,7 +1,7 @@
 ---
 name: qwiki
 description: 个人知识库管理：卡片索引、知识沉淀、自动检索，AI 替你积累项目经验。
-version: 2.30.0
+version: 2.31.0
 author: GreatBigM
 license: MIT
 category: knowledge
@@ -133,7 +133,7 @@ AI:  执行操作 → 回报结果
 
 1. **来源盘点**：确认来源形态与规模（旧库目录 / 项目 `resource/`（旧名 references|design|archive）/ 笔记目录 / 导出文件），对照 INDEX 现有登记防重复
 2. **核心知识识别**：高频/知识最丰富者优先，一次 1-3 个模块
-3. **蒸馏建卡**（**先定用途**——种类由内容推导，SCHEMA §卡片身份）：**聚合卡** `templates/card-aggregate.md`（八段 + `## 演化账`；若干紧密相关的知识要分别成卡时，它就是这批卡的**总组织**）；**独立卡**按用途选模板——实测卡 `templates/card-measurement.md` / 问题说明卡 `templates/card-issue.md` / 设计说明卡 `templates/card-design.md` / 随笔卡 `templates/note-general.md` / 审查卡走**候选骨架**（`type: card`）；机制·手册·流程类走自由骨架（`type: note`）。
+3. **蒸馏建卡**（**先定用途**——种类由内容推导，SCHEMA §卡片身份）：**聚合卡** `templates/card-aggregate.md`（八段 + `## 演化账`；若干紧密相关的知识要分别成卡时，它就是这批卡的**总组织**）；**独立卡**按用途选模板——实测卡 `templates/card-measurement.md` / 问题说明卡 `templates/card-issue.md` / 设计说明卡 `templates/card-design.md` / 随笔卡 `templates/note-general.md` / 审查卡走**候选骨架**；机制·手册·流程类走自由骨架。
    - 模块边界：search_files 确认文件清单
    - 素材：memory + 来源文档 + 代码验证
    - 卡片是「导航 + 核心事实」，细节指向来源/现有 references（相关卡片段），不搬运全文
@@ -179,7 +179,7 @@ AI:  执行操作 → 回报结果
   - **命名形态提示**（规则 4，自检末尾独立打印，**不计失败**）：记录角色不在末位 / 一次性角色缺日期前缀 / 跨项目同族前缀不齐 → 逐条判断是否改名（名词性 token 如 `system()` / `ab-slot` 可忽略）；**改名是连锁改动**：同步 `[[链接]]`、INDEX 两列、以及聚合卡挂载判定，务必一次做完再跑自检
    - **H1 不在正文首位**（前面还有引言块/表格/标题）→ 把 H1 提上去；顺序错位会污染「H1 后第一行」取摘要的脚本
    - **素材误登 INDEX**（表内出现 `resource/`｜`scripts/` 等素材/脚本路径，或旧名 `references/`｜`design/`）→ 删行（库内变更查 git 历史，不另立档案文件）
-   - **素材带头**（`resource/`｜`scripts/` 下的 `.md` 带 YAML 头）→ 删头（不变量：有头 ⇔ 是卡片）；若该文件本已是知识形态（机制梳理 / 方案 / 审查结论），走**升格为卡**——移位到项目根、补 `type: card` 头与 `> 依据`、登记 INDEX，并顺手修掉升格后暴露的 `[[...]]` 死链
+   - **素材带头**（`resource/`｜`scripts/` 下的 `.md` 带 YAML 头）→ 删头（不变量：有头 ⇔ 是卡片）；若该文件本已是知识形态（机制梳理 / 方案 / 审查结论），走**升格为卡**——移位到项目根、补 YAML 头与 `> 依据`、登记 INDEX，并顺手修掉升格后暴露的 `[[...]]` 死链
    - **正文里的仓库路径必须可解析**：卡片正文引用的仓库路径须是能 `test -e` 的**真名**（不得用简写，如 `archive/clock` 须展开为 `0_workbench/archive/<批次>/clock`）；有意保留的退役值须**就地标注「已不存在」**，未标注的失效路径才是缺陷
    - **双链死链检测**：扫描全库 `[[...]]` 目标，对照**卡片表**（slug/项目-slug），报告悬空链接；另报「卡片里 `[[...]]` 指向素材」的口径错误（素材只做路径引用，见 skill 根目录 `SCHEMA.md` §知识互联）
 2. **防腐化判定**（按 skill 根目录 `SCHEMA.md` §卡片身份 活知识原则与防腐化判定标准）：
@@ -242,7 +242,7 @@ AI:  执行操作 → 回报结果
   - 「正文 `>` 行」指 `>` 引文块的**第一行**，内容必须是**一句话结论**（不是 YAML `summary` 的原文，也不是出处）——自检按「H1 后第一个 `>` 行」取值，把背景/定义/出处写在第一行会被判「总结列不是结论」；依据行另起一个 `>` 段落放后面
 - **卡片约束见 skill 根目录 `SCHEMA.md` §公共约定 + §YAML 头公约**（YAML 头 / 一句话结论 / 相关段 / 一张卡一个点 / 管理头自证）——本节不复述，避免两处措辞漂移
 - 正文段落为参考骨架（背景/要点/结论），按需取舍，**不强制 schema**——写什么算什么，后续可随时补充
-- 卡片身份（聚合卡 / 独立卡、`type`、库归属、无形态演进）见 `SCHEMA.md` §卡片身份——本节不复述。
+- 卡片身份（聚合卡 / 独立卡、库归属、无形态演进）见 `SCHEMA.md` §卡片身份——本节不复述。
 - 和 import 的区别：note 无项目目录，一条 INDEX 行 + 一个 .md
 - 写完后 `cd ~/qwiki && git add -A && git commit -m "note: <标题>"`
 
@@ -262,7 +262,7 @@ INDEX 条目数、已入驻项目、知识文件数。
 
 ## 知识文件模板（呈现 / 用途 × 模板）
 
-**先定用途**（种类由内容推导：谈对象 = 独立卡，谈聚合 = 聚合卡）——用途决定用哪个模板；`type` 只区分**有没有约定骨架**（有 → `card`，自由骨架 → `note`）：
+**先定用途**（种类由内容推导：谈对象 = 独立卡，谈聚合 = 聚合卡）——用途决定用哪个模板（**没有 kind 字段**：呈现由内容推导，语义由 `tags` 的类型面承载）：
 
 | 呈现 | 用途 | 模板 | type |
 |------|------|------|------|
@@ -296,7 +296,7 @@ INDEX 条目数、已入驻项目、知识文件数。
 
 - 宪法（与 SKILL.md 平级，唯一真相源）：`SCHEMA.md`（随安装拷贝）
 - init 模板（建库）：`templates/index.md`
-- 卡片模板（生成卡：**先定用途**；聚合卡 / 独立卡由内容推导）：`templates/card-aggregate.md`（聚合卡）、`templates/card-measurement.md`（独立·实测卡）、`templates/card-issue.md`（独立·问题说明卡）、`templates/card-design.md`（独立·设计说明卡）、`templates/note-general.md`（独立·随笔卡）；审查卡走**候选骨架**（`type: card`）、机制·手册类走自由骨架（`type: note`）
+- 卡片模板（生成卡：**先定用途**；聚合卡 / 独立卡由内容推导）：`templates/card-aggregate.md`（聚合卡）、`templates/card-measurement.md`（独立·实测卡）、`templates/card-issue.md`（独立·问题说明卡）、`templates/card-design.md`（独立·设计说明卡）、`templates/note-general.md`（独立·随笔卡）；审查卡走**候选骨架**、机制·手册类走自由骨架
 - **检索**：`scripts/qwiki-search.py`（读 INDEX 四列做面过滤与标题/结论匹配，用 `rg` 扫正文兜底；`--project` / `--module` / `--type` / `--tag` 按面过滤，`--json` 给 agent 用，`--stats` 看规模；无数据库、无中间索引文件）
 - **投影生成**：`scripts/qwiki-sync.py`（INDEX 两列由卡片推出来；`--write` 落盘，修复投影类红灯不用手改；`--strict` 让「需人判」返回非零）
 - **自检脚本**：`scripts/qwiki-check.py`（SCHEMA/SKILL 约定的可执行版：管理头 / 投影 / 纯度 / 双链 / 素材 / 命名 / slug / 可达 / 轨迹 / 带头 / YAML；只读、仅需 python3 标准库，PyYAML 可选，缺库时该项标「跳过」不计通过；`--all` 打全量明细）

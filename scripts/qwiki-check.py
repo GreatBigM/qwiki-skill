@@ -582,12 +582,9 @@ def check_yaml(root, cards, rows):
                 continue
             if not isinstance(data, dict):
                 continue
-            for key in ("title", "type", "date"):
+            for key in ("title", "date"):
                 if not data.get(key):
-                    bad.append(f"{rel}: YAML 头缺必填键 `{key}`（title / type / date 三必填）")
-            tv = data.get("type")
-            if tv is not None and str(tv).strip() not in ("note", "card"):
-                bad.append(f"{rel}: `type` 值 `{tv}` 不在 note|card 值域")
+                    bad.append(f"{rel}: YAML 头缺必填键 `{key}`（title / date 两必填）")
     return f"YAML 头可解析（{n} 个带头文件）", not bad, bad
 
 
