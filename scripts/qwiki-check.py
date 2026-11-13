@@ -109,7 +109,7 @@ def strip_code(t):
 
 
 def is_aggregate(body):
-    """呈现推导（SCHEMA §卡片身份）：正文 `##` 段名含「模块边界」或「职责描述」⇒ 汇总卡。
+    """呈现推导（SCHEMA §卡片身份）：正文 `##` 段名含「模块边界」或「职责描述」⇒ 聚合卡。
 
     围栏代码块内不算（模板示例常被抄进 ```markdown）；判定与自检、sync 分区同一套。
     """
@@ -155,7 +155,7 @@ def index_rows(root):
             continue
         key = m.group(0)
         rows.append({"line": ln, "section": section, "title": c[0], "summary": c[1],
-                     "path": c[2], "key": key, "zone": zone,
+                     "path": c[2], "key": key,
                      "facets": c[3] if len(c) > 3 else ""})
     return rows
 
@@ -436,7 +436,7 @@ def split_ledger(body):
 
 
 def check_evolution_ledger(root, cards, rows):
-    """演化账：汇总卡里的**只追加**时间轴（SCHEMA §活知识原则 › 演化账）。
+    """演化账：聚合卡里的**只追加**时间轴（SCHEMA §活知识原则 › 演化账）。
 
     一条铁律：**凡是从当前态区移出的东西，必须在演化账留一行**——所以这项只查
     四件事，全是"账记不成"的口径缺陷，不查"该不该记"（那是人的判断）：
@@ -464,7 +464,7 @@ def check_evolution_ledger(root, cards, rows):
         if ledger is None:
             continue
         if not is_agg:
-            bad.append(f"{rel}: 非聚合卡不该有演化账 —— 账记在这块知识的**汇总卡**里，"
+            bad.append(f"{rel}: 非聚合卡不该有演化账 —— 账记在这块知识的**聚合卡**里，"
                        "本卡只留 `> 状态：` 与就地修正标注")
         ledgers[rel] = ledger
         n = 0
@@ -504,12 +504,12 @@ def check_evolution_ledger(root, cards, rows):
         if s in exists:
             bad.append(f"{exists[s]}: 演化账里已退役，但卡头没有 `> 状态：已被…取代 / 已并入 / 已失效` "
                        "自证 —— 退役卡一律留档，留档就必须自己说明它不在了")
-    # ③ 缺账：卡头说了退役，账里没有这号。`personal/` 不查——那一段没有汇总卡层，
+    # ③ 缺账：卡头说了退役，账里没有这号。`personal/` 不查——那一段没有聚合卡层，
     #    随笔/方法论散挂 INDEX 是正常态，退役由卡头 `> 状态：` 自证即可。
     for slug in sorted(retired - row_slugs):
         bad.append(f"{slug}: 卡头标了「已被…取代 / 已并入」，但全库没有一条演化账行 —— "
-                   "退役要留账（记在上级汇总卡 `## 演化账`）")
-    return f"演化账（{len(ledgers)} 张汇总卡）", not bad, bad
+                   "退役要留账（记在上级聚合卡 `## 演化账`）")
+    return f"演化账（{len(ledgers)} 张聚合卡）", not bad, bad
 
 
 def check_material_no_header(root, cards, rows):
@@ -673,58 +673,10 @@ def check_tag_facets(root, cards, rows):
     return "标签三面（项目 / 模块 / 关键词分级）", not bad, bad
 
 
-def check_index_zones(root, cards, rows):
-    """INDEX 段内分区（软）：段是**归属**（路径决定），区是**呈现**（内容推导），两者正交只能嵌套。
-
-    规则三条：① 段内两种呈现并存才分区，只有一种就维持平表（空区省略）；
-    ② **汇总卡区在前**——它是这块知识的入口，入口优先；
-    ③ 区必须与卡片呈现一致，且区名只能是 `汇总卡` / `知识卡`。
-    """
-    kind = {}
-    for rel in cards:
-        slug = os.path.splitext(os.path.basename(rel))[0]
-        body = split(open(os.path.join(root, rel), encoding="utf-8").read())[1]
-        kind[slug] = "汇总卡" if is_aggregate(body) else "知识卡"
-    by_sec = {}
-    for r in rows:
-        slug = os.path.splitext(os.path.basename(r["key"]))[0]
-        by_sec.setdefault(r["section"], []).append((r, kind.get(slug)))
-    bad = []
-    for sec, items in by_sec.items():
-        kinds = {k for _, k in items if k}
-        zoned = any(r.get("zone") for r, _ in items)
-        if len(kinds) > 1 and not zoned:
-            bad.append(f"INDEX `## {sec}` 段里汇总卡与知识卡并存，却没有分区 —— "
-                       "跑 `qwiki-sync.py <库根> --write` 生成 `### 汇总卡 / ### 知识卡`")
-            continue
-        if not zoned:
-            continue
-        if len(kinds) == 1:
-            bad.append(f"INDEX `## {sec}` 段只有一种呈现，不该分区（空区省略）—— "
-                       "删掉 `###` 标题，或补齐另一种卡")
-        for r, k in items:
-            z = r.get("zone")
-            if z is None:
-                bad.append(f"INDEX:{r['line']} 这一行不在任何分区标题下（该段已分区）")
-                continue
-            if z not in ("汇总卡", "知识卡"):
-                bad.append(f"INDEX:{r['line']} 分区标题 `### {z}` 不是 汇总卡 / 知识卡")
-                continue
-            want = "汇总卡" if k == "汇总卡" else "知识卡"
-            if k and z != want:
-                bad.append(f"INDEX:{r['line']} `{r['key']}` 是{want}，却登记在 `### {z}` 区")
-        order = [r.get("zone") for r, _ in items if r.get("zone")]
-        if "汇总卡" in order and "知识卡" in order and order.index("汇总卡") > order.index("知识卡"):
-            bad.append(f"INDEX `## {sec}` 段里 `### 知识卡` 排在 `### 汇总卡` 前面 —— "
-                       "汇总卡是入口，必须在前")
-    return "INDEX 分区（汇总卡在前 / 区与呈现一致）", not bad, bad
-
-
 CHECKS = [
     # 硬错：INDEX 与事实不符（说有→不存在 / 有卡→无入口 / 放错段 / 表坏了）
     (check_index_entries, "index"),
     (check_index_table, "index"),
-    (check_index_zones, "spec"),
     # 规格：不影响「找得到」，只影响「写得齐不齐」
     (check_card_headers, "spec"),
     (check_index_projection, "spec"),
@@ -756,7 +708,6 @@ SPEC_CODES = [
     (r"slug「", "slug-dup"),
     (r"上行边", "upward-link"),
     (r"演化账", "evolution-ledger"),
-    (r"分区", "index-zone"),
     (r"素材/脚本带 YAML 头", "material-header"),
     (r"YAML", "yaml-parse"),
 ]

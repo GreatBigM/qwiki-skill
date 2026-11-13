@@ -372,13 +372,13 @@ def case_ledger_zombie(tmp):
     """演化账记了退役、当前态区还挂着它 → 报「既活又死」（规格，不阻断）。"""
     root = make_kb(tmp, {
         "personal/agg.md": card(
-            "汇总卡",
-            body="> 汇总卡结论\n\n> 依据：fixture\n\n## 模块边界\n- [[old-card]] 是子卡\n"
+            "聚合卡",
+            body="> 聚合卡结论\n\n> 依据：fixture\n\n## 模块边界\n- [[old-card]] 是子卡\n"
                  "\n## 演化账\n\n| 日期 | 事件 | 卡 | 原因 | 去向 |\n|---|---|---|---|---|\n"
                  "| 2026-10-12 | 并入 | `old-card` | 已并到本卡 | 本卡 §模块边界 |\n",
         ),
         "personal/old-card.md": card("旧卡"),
-    }, index(["| 汇总卡 | 汇总卡结论 | personal/agg.md |",
+    }, index(["| 聚合卡 | 聚合卡结论 | personal/agg.md |",
               "| 旧卡 | 结论 | personal/old-card.md |"]))
     rc, out = run(CHECK, root)
     return (rc == 0 and "同一条知识不能既活又死" in out), f"rc={rc}"
@@ -397,9 +397,9 @@ def case_ledger_missing(tmp):
 def case_ledger_format(tmp):
     """演化账行格式：事件词不在表内 / 原因空 / 去向空 → 各报一条（规格，不阻断）。"""
     root = make_kb(tmp, {
-        "personal/agg.md": agg_card("汇总卡", "| 2026-10-12 | 删掉 | `x-card` | | |\n"),
+        "personal/agg.md": agg_card("聚合卡", "| 2026-10-12 | 删掉 | `x-card` | | |\n"),
         "personal/x-card.md": card("某卡"),
-    }, index(["| 汇总卡 | 汇总卡结论 | personal/agg.md |", "| 某卡 | 结论 | personal/x-card.md |"]))
+    }, index(["| 聚合卡 | 聚合卡结论 | personal/agg.md |", "| 某卡 | 结论 | personal/x-card.md |"]))
     rc, out = run(CHECK, root)
     ok = rc == 0 and "不在 并入/取代/退役/改判 内" in out \
         and "「原因」为空" in out and "「去向」为空" in out
@@ -432,43 +432,25 @@ def case_ledger_not_retired(tmp):
 
 def case_ledger_retained_status(tmp):
     """留档的退役卡必须自证：文件还在、账里记了退役，卡头就得写 `> 状态：`。"""
-    agg = card("汇总卡", body="> 汇总卡结论\n\n> 依据：fixture\n\n## 模块边界\n- 只管 fixture\n"
+    agg = card("聚合卡", body="> 聚合卡结论\n\n> 依据：fixture\n\n## 模块边界\n- 只管 fixture\n"
                               "\n## 演化账\n\n| 日期 | 事件 | 卡 | 原因 | 去向 |\n|---|---|---|---|---|\n"
                               "| 2026-10-12 | 退役 | `dead-card` | 结论被证伪 | 无（已证伪） |\n")
     root = make_kb(tmp, {
         "projects/alpha/agg.md": agg,
         "projects/alpha/dead-card.md": card("旧卡", body="> 旧结论\n\n> 依据：fixture\n"),
-    }, index(["| 汇总卡 | 汇总卡结论 | alpha/agg.md |", "| 旧卡 | 旧结论 | alpha/dead-card.md |"],
+    }, index(["| 聚合卡 | 聚合卡结论 | alpha/agg.md |", "| 旧卡 | 旧结论 | alpha/dead-card.md |"],
               section="alpha"))
     rc, out = run(CHECK, root)
     return (rc == 0 and "留档就必须自己说明它不在了" in out), f"rc={rc}"
 
 
-def case_zone_layout(tmp):
-    """段内分区：汇总卡在前、知识卡在后；只有一种呈现的段不加区标题（空区省略）。"""
-    agg = card("汇总卡", body="> 汇总卡结论\n\n> 依据：fixture\n\n## 模块边界\n- 管 fixture\n")
-    index_text = (index(["| 知识卡 | 结论 | alpha/k.md |"], section="alpha") + "\n"
-                  + index(["| 乙卡 | 结论 | beta/k.md |"], section="beta"))
-    root = make_kb(tmp, {"projects/alpha/agg.md": agg,
-                         "projects/alpha/k.md": card("知识卡"),
-                         "projects/beta/k.md": card("乙卡")}, index_text)
+def case_new_card_top(tmp):
+    """补登记插段首：新卡进 INDEX 时排在段内最前（同分检索时它先被看到）。"""
+    root = make_kb(tmp, {"personal/a.md": card("甲卡"), "personal/b.md": card("乙卡")},
+                   index(["| 甲卡 | 结论 | personal/a.md |"]))
     run(SYNC, root, "--write")
-    text = read(root)
-    first = (text.find("### 汇总卡") != -1 and text.find("### 汇总卡") < text.find("### 知识卡"))
-    beta_plain = "###" not in text.split("## beta")[1]
-    rc, out = run(CHECK, root)
-    return (first and beta_plain and rc == 0 and "INDEX 分区" not in out,
-            f"汇总在前={first} beta无区={beta_plain} rc={rc}")
-
-
-def case_zone_mismatch(tmp):
-    """分区与呈现不符：汇总卡登记在 `### 知识卡` 区必须报（规格，不阻断）。"""
-    agg = card("汇总卡", body="> 汇总卡结论\n\n> 依据：fixture\n\n## 模块边界\n- 管 fixture\n")
-    text = ("## alpha\n\n### 知识卡\n\n" + INDEX_HEAD + "\n"
-            "| 汇总卡 | 汇总卡结论 | alpha/agg.md | - |\n")
-    root = make_kb(tmp, {"projects/alpha/agg.md": agg}, text)
-    rc, out = run(CHECK, root)
-    return (rc == 0 and "却登记在 `### 知识卡` 区" in out), f"rc={rc}"
+    rows = [l for l in read(root).split("\n") if l.startswith("| ") and ".md" in l]
+    return (len(rows) == 2 and "乙卡" in rows[0]), f"首行={rows[0] if rows else None}"
 
 
 CASES = [
@@ -495,8 +477,7 @@ CASES = [
     case_ledger_not_retired,
     case_ledger_retained_status,
     case_fence_not_aggregate,
-    case_zone_layout,
-    case_zone_mismatch,
+    case_new_card_top,
     case_search_rank,
     case_search_cjk,
     case_search_body_only,
