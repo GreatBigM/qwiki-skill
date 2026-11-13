@@ -387,9 +387,9 @@ def case_ledger_zombie(tmp):
 def case_ledger_missing(tmp):
     """卡头标了「已被…取代」但全库无账 → 报缺账（退役不许静默）。"""
     dead = card("旧卡", body="> 旧结论\n\n> 状态：已被 [[live]] 取代（2026-10-12）\n")
-    root = make_kb(tmp, {"personal/dead.md": dead, "personal/live.md": card("新卡")},
-                   index(["| 旧卡 | 旧结论 | personal/dead.md |",
-                          "| 新卡 | 结论 | personal/live.md |"]))
+    root = make_kb(tmp, {"projects/alpha/dead.md": dead, "projects/alpha/live.md": card("新卡")},
+                   index(["| 旧卡 | 旧结论 | alpha/dead.md |",
+                          "| 新卡 | 结论 | alpha/live.md |"], section="alpha"))
     rc, out = run(CHECK, root)
     return (rc == 0 and "退役要留账" in out), f"rc={rc}"
 
@@ -421,6 +421,15 @@ def case_fence_not_aggregate(tmp):
     return rc == 0 and "上行边" not in out, f"rc={rc}"
 
 
+def case_ledger_not_retired(tmp):
+    """`已并入 change xxx` 不是卡片退役：卡还活着，不该报缺账（假信号会淹掉真的）。"""
+    rec = card("审查卡", body="> 结论\n\n> 状态：已闭环 · 2026-10-12 · 反推结论已并入 change `tx-pool-drain`\n")
+    root = make_kb(tmp, {"projects/alpha/report.md": rec},
+                   index(["| 审查卡 | 结论 | alpha/report.md |"], section="alpha"))
+    rc, out = run(CHECK, root)
+    return (rc == 0 and "退役要留账" not in out), f"rc={rc}"
+
+
 CASES = [
     case_baseline,
     case_missing_quote,
@@ -442,6 +451,7 @@ CASES = [
     case_ledger_zombie,
     case_ledger_missing,
     case_ledger_format,
+    case_ledger_not_retired,
     case_fence_not_aggregate,
     case_search_rank,
     case_search_cjk,

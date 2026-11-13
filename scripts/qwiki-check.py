@@ -431,6 +431,10 @@ def check_track_ownership(root, cards, rows):
 LEDGER_HEAD_RE = re.compile(r"(?m)^##\s*演化账")
 LEDGER_EVENTS = ("并入", "取代", "退役", "改判")
 LEDGER_CELL_SLUG_RE = re.compile(r"`([a-z0-9][a-z0-9-]*)`")
+# 「这张卡退役了」的卡头自证。**只认卡级信号**：`已并入 change xxx` / `已并入 xxx`（无链接）
+# 说的是措施或 change 的去向，卡本身还活着（"反推结论已并入 change" 属此类）——
+# 判成退役会天天报假缺账，把真信号淹掉（健康模型最怕这个）。
+RETIRED_RE = re.compile(r"(?m)^>.*?状态.*?(?:已被.*?取代|已并入\s*\[\[|已失效)")
 
 
 def split_ledger(body):
@@ -459,8 +463,8 @@ def check_evolution_ledger(root, cards, rows):
         is_agg = bool(re.search(r"(?m)^##\s*.*(模块边界|职责描述)", strip_fences(body)))
         cur_links[slug] = {m.group(1).strip().split("/")[-1] for m in LINK_RE.finditer(
             re.split(r"(?m)^##\s*相关\s*$", cur, maxsplit=1)[0])}
-        if re.search(r"(?m)^>.*状态.*(已被|已并入)", strip_fences(body)):
-            retired.add(slug)        # ③ 的原料：卡头自证写了「已被 X 取代 / 已并入 X」
+        if rel.startswith("projects/") and RETIRED_RE.search(strip_fences(body)):
+            retired.add(slug)        # ③ 的原料：卡头自证写了「已被 X 取代 / 已并入 [[X]]」
         if ledger is None:
             continue
         if not is_agg:
@@ -498,7 +502,8 @@ def check_evolution_ledger(root, cards, rows):
                 if s in cur_links.get(slug, set()):
                     bad.append(f"{rel}: 演化账记了 `{s}` 的{event}，当前态区却还挂着 "
                                f"[[{s}]] —— 同一条知识不能既活又死")
-    # ③ 缺账：卡头说了退役，账里没有这号
+    # ③ 缺账：卡头说了退役，账里没有这号。`personal/` 不查——那一段没有汇总卡层，
+    #    随笔/方法论散挂 INDEX 是正常态，退役由卡头 `> 状态：` 自证即可。
     for slug in sorted(retired - row_slugs):
         bad.append(f"{slug}: 卡头标了「已被…取代 / 已并入」，但全库没有一条演化账行 —— "
                    "退役要留账（记在上级汇总卡 `## 演化账`）")
