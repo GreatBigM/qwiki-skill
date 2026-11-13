@@ -43,7 +43,7 @@ tags: {tags}
 {body}
 """
 
-GOOD_BODY = "> 结论\n\n> 依据：fixture\n"
+GOOD_BODY = "> 结论\n\n> 依据：fixture\n\n正文一行（知识身非空）。\n"
 FACET_TAGS = "[项目/personal, 模块/wifi, 关键词1/甲, 关键词2/乙]"   # 合规的三面标签
 
 INDEX_HEAD = "| 标题 | 总结 | 文件 | 分类 |\n|------|------|------|------|"

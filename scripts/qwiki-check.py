@@ -189,7 +189,7 @@ def section_of(rel, projects):
 # ── 各项检查：每项返回 (名称, 通过?, [失败描述]) ─────────────────────
 
 def check_card_headers(root, cards, rows):
-    """H1 在正文首位；H1 = title；H1 后首个 `>` 行是结论；有 `> 依据/状态/来源/change/口径`。"""
+    """管理头四项：H1 在首位且 = title、H1 后首个 `>` 行是结论、有依据/状态、知识身非空。"""
     bad = []
     for rel in cards:
         fm, body = split(open(os.path.join(root, rel), encoding="utf-8").read())
@@ -214,6 +214,10 @@ def check_card_headers(root, cards, rows):
             bad.append(f"{rel}: 缺 `> 依据`（或 来源/change/口径）与 `> 状态` 之一，管理头无法自证")
         for m in re.finditer(r"(?m)^##\s*(关联|参考|参见|相关链接|互链)\s*$", body):
             bad.append(f"{rel}: 相关段标题须为 `## 相关`（现为 {m.group(0).strip()}）")
+        rest = "\n".join(l for l in lines
+                         if l.strip() and not l.startswith(">") and not l.startswith("# "))
+        if not rest.strip():
+            bad.append(f"{rel}: 知识身为空 —— 管理头已就绪、正文还没有内容（空壳卡不该登记进 INDEX）")
     return "管理头（H1/title 同串 / `>` 结论行 / 依据·状态）", not bad, bad
 
 
