@@ -108,6 +108,17 @@ def strip_code(t):
     return INLINE_CODE_RE.sub("", CODE_RE.sub("", t))
 
 
+def strip_fences(t):
+    """只剥围栏代码块，保留行内反引号。
+
+    分类（聚合卡 / 独立卡）与段落切分要看**真标题**：模板示例常被抄进 ```markdown
+    围栏里，`^## 模块边界` 在围栏内照样匹配 `^`，一张只是**记录了模板**的随笔卡会被
+    判成聚合卡（2026-11-13 修；否则演化账会去问一张随笔卡"你的账呢"）。
+    行内反引号必须留着——演化账里的 slug 就写在反引号里。
+    """
+    return CODE_RE.sub("", t)
+
+
 # ── INDEX 解析 ────────────────────────────────────────────────────
 
 def index_rows(root):
@@ -379,7 +390,7 @@ def check_upward_links(root, cards, rows):
         text = open(os.path.join(root, rel), encoding="utf-8").read()
         slug = os.path.splitext(os.path.basename(rel))[0]
         body = split(text)[1]
-        kinds[slug] = "聚合卡" if re.search(r"(?m)^##\s*.*(模块边界|职责描述)", body) else "独立卡"
+        kinds[slug] = "聚合卡" if re.search(r"(?m)^##\s*.*(模块边界|职责描述)", strip_fences(body)) else "独立卡"
         out_all[slug] = {m.group(1).strip().split("/")[-1]
                          for m in LINK_RE.finditer(strip_code(text))}
         head = re.split(r"(?m)^##\s*相关\s*$", strip_code(body), maxsplit=1)[0]
@@ -400,11 +411,11 @@ def check_track_ownership(root, cards, rows):
     """每张轨迹卡（§A~§E 裁决账）的入链里至少 1 张聚合卡。"""
     modules, tracks, inbound = set(), [], {}
     for rel in cards:
-        body = split(open(os.path.join(root, rel), encoding="utf-8").read())[1]
+        body = strip_fences(split(open(os.path.join(root, rel), encoding="utf-8").read())[1])
         slug = os.path.splitext(os.path.basename(rel))[0]
         if re.search(r"(?m)^##\s*.*(模块边界|职责描述)", body):
             modules.add(slug)
-        if re.search(r"(?m)^##\s*[A-E]\.", body) and re.search(r"(?m)^##\s*[F-H]\.", body):
+        if re.search(r"(?m)^##\s*[A-E]\.", body) and re.search(r"(?m)^##\s*[F-G]\.", body):
             tracks.append(slug)
     for rel in cards:
         t = strip_code(open(os.path.join(root, rel), encoding="utf-8").read())
@@ -415,6 +426,83 @@ def check_track_ownership(root, cards, rows):
     bad = [f"轨迹卡 [[{t}]] 的入链里没有聚合卡 —— 这条线缺一张聚合卡"
            for t in tracks if not (inbound.get(t, set()) & modules)]
     return f"轨迹卡归属（{len(tracks)} 张）", not bad, bad
+
+
+LEDGER_HEAD_RE = re.compile(r"(?m)^##\s*演化账")
+LEDGER_EVENTS = ("并入", "取代", "退役", "改判")
+LEDGER_CELL_SLUG_RE = re.compile(r"`([a-z0-9][a-z0-9-]*)`")
+
+
+def split_ledger(body):
+    """→ (当前态区, 演化账段 | None)。围栏内的假标题不算。"""
+    t = strip_fences(body)
+    m = LEDGER_HEAD_RE.search(t)
+    return (t[:m.start()], t[m.end():]) if m else (t, None)
+
+
+def check_evolution_ledger(root, cards, rows):
+    """演化账：汇总卡里的**只追加**时间轴（SCHEMA §活知识原则 › 演化账）。
+
+    一条铁律：**凡是从当前态区移出的东西，必须在演化账留一行**——所以这项只查
+    四件事，全是"账记不成"的口径缺陷，不查"该不该记"（那是人的判断）：
+      ① 行格式（5 列 / 日期 / 事件词 / 原因 / 去向）
+      ② 僵尸：账里写了退役，当前态区还挂着它（同一条知识既活又死）
+      ③ 缺账：卡头已标「已被…取代 / 已并入」，全库却没有对应账行
+      ④ 账只剩一处落点：非聚合卡不许自带演化账
+    """
+    bad = []
+    ledgers, row_slugs, cur_links, retired = {}, set(), {}, set()
+    for rel in cards:
+        slug = os.path.splitext(os.path.basename(rel))[0]
+        body = split(open(os.path.join(root, rel), encoding="utf-8").read())[1]
+        cur, ledger = split_ledger(body)
+        is_agg = bool(re.search(r"(?m)^##\s*.*(模块边界|职责描述)", strip_fences(body)))
+        cur_links[slug] = {m.group(1).strip().split("/")[-1] for m in LINK_RE.finditer(
+            re.split(r"(?m)^##\s*相关\s*$", cur, maxsplit=1)[0])}
+        if re.search(r"(?m)^>.*状态.*(已被|已并入)", strip_fences(body)):
+            retired.add(slug)        # ③ 的原料：卡头自证写了「已被 X 取代 / 已并入 X」
+        if ledger is None:
+            continue
+        if not is_agg:
+            bad.append(f"{rel}: 非聚合卡不该有演化账 —— 账记在这块知识的**汇总卡**里，"
+                       "本卡只留 `> 状态：` 与就地修正标注")
+        ledgers[rel] = ledger
+        n = 0
+        for line in ledger.split("\n"):
+            if not line.startswith("|") or set(line.strip()) <= set("|-: "):
+                continue
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if cells and cells[0] in ("日期", ""):
+                continue  # 表头
+            n += 1
+            if len(cells) != 5:
+                bad.append(f"{rel}: 演化账第 {n} 个数据行是 {len(cells)} 列 —— "
+                           "应为 5 列「日期｜事件｜卡｜原因｜去向」")
+                continue
+            date, event, who, why, dest = cells
+            if not re.match(r"^\d{4}-\d{2}-\d{2}$", date):
+                bad.append(f"{rel}: 演化账第 {n} 行日期「{date}」不是 YYYY-MM-DD")
+            if event not in LEDGER_EVENTS:
+                bad.append(f"{rel}: 演化账第 {n} 行事件「{event}」不在 "
+                           + "/".join(LEDGER_EVENTS) + " 内")
+            if not why:
+                bad.append(f"{rel}: 演化账第 {n} 行「原因」为空 —— 理由才是防复活的资产")
+            if not dest:
+                bad.append(f"{rel}: 演化账第 {n} 行「去向」为空 —— 退役也要写去哪"
+                           "（无接替写「无（已证伪）」）")
+            if event == "改判" or who == "本卡":
+                continue
+            for s in LEDGER_CELL_SLUG_RE.findall(who):
+                row_slugs.add(s)
+                # ② 僵尸：账里已退役，当前态区还挂着
+                if s in cur_links.get(slug, set()):
+                    bad.append(f"{rel}: 演化账记了 `{s}` 的{event}，当前态区却还挂着 "
+                               f"[[{s}]] —— 同一条知识不能既活又死")
+    # ③ 缺账：卡头说了退役，账里没有这号
+    for slug in sorted(retired - row_slugs):
+        bad.append(f"{slug}: 卡头标了「已被…取代 / 已并入」，但全库没有一条演化账行 —— "
+                   "退役要留账（记在上级汇总卡 `## 演化账`）")
+    return f"演化账（{len(ledgers)} 张汇总卡）", not bad, bad
 
 
 def check_material_no_header(root, cards, rows):
@@ -591,6 +679,7 @@ CHECKS = [
     (check_slug_unique, "spec"),
     (check_upward_links, "spec"),
     (check_track_ownership, "spec"),
+    (check_evolution_ledger, "spec"),
     (check_material_no_header, "spec"),
     (check_tag_facets, "spec"),
     (check_yaml, "spec"),
@@ -613,6 +702,7 @@ SPEC_CODES = [
     (r"slug「", "slug-dup"),
     (r"上行边", "upward-link"),
     (r"轨迹卡", "track-owner"),
+    (r"演化账", "evolution-ledger"),
     (r"素材/脚本带 YAML 头", "material-header"),
     (r"YAML", "yaml-parse"),
 ]

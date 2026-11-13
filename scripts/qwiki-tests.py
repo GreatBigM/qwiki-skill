@@ -353,6 +353,74 @@ def case_facet_projection(tmp):
     return (rc == 0 and "分类列 ≠ 卡片三面" in out), f"rc={rc}"
 
 
+AGG_HEAD = """
+## 模块边界
+- 只管 fixture
+
+## 演化账
+
+| 日期 | 事件 | 卡 | 原因 | 去向 |
+|---|---|---|---|---|
+"""
+
+
+def agg_card(title, rows="", extra=""):
+    return card(title, body=f"> {title}结论\n\n> 依据：fixture\n{AGG_HEAD}{rows}{extra}\n")
+
+
+def case_ledger_zombie(tmp):
+    """演化账记了退役、当前态区还挂着它 → 报「既活又死」（规格，不阻断）。"""
+    root = make_kb(tmp, {
+        "personal/agg.md": card(
+            "汇总卡",
+            body="> 汇总卡结论\n\n> 依据：fixture\n\n## 模块边界\n- [[old-card]] 是子卡\n"
+                 "\n## 演化账\n\n| 日期 | 事件 | 卡 | 原因 | 去向 |\n|---|---|---|---|---|\n"
+                 "| 2026-10-12 | 并入 | `old-card` | 已并到本卡 | 本卡 §模块边界 |\n",
+        ),
+        "personal/old-card.md": card("旧卡"),
+    }, index(["| 汇总卡 | 汇总卡结论 | personal/agg.md |",
+              "| 旧卡 | 结论 | personal/old-card.md |"]))
+    rc, out = run(CHECK, root)
+    return (rc == 0 and "同一条知识不能既活又死" in out), f"rc={rc}"
+
+
+def case_ledger_missing(tmp):
+    """卡头标了「已被…取代」但全库无账 → 报缺账（退役不许静默）。"""
+    dead = card("旧卡", body="> 旧结论\n\n> 状态：已被 [[live]] 取代（2026-10-12）\n")
+    root = make_kb(tmp, {"personal/dead.md": dead, "personal/live.md": card("新卡")},
+                   index(["| 旧卡 | 旧结论 | personal/dead.md |",
+                          "| 新卡 | 结论 | personal/live.md |"]))
+    rc, out = run(CHECK, root)
+    return (rc == 0 and "退役要留账" in out), f"rc={rc}"
+
+
+def case_ledger_format(tmp):
+    """演化账行格式：事件词不在表内 / 原因空 / 去向空 → 各报一条（规格，不阻断）。"""
+    root = make_kb(tmp, {
+        "personal/agg.md": agg_card("汇总卡", "| 2026-10-12 | 删掉 | `x-card` | | |\n"),
+        "personal/x-card.md": card("某卡"),
+    }, index(["| 汇总卡 | 汇总卡结论 | personal/agg.md |", "| 某卡 | 结论 | personal/x-card.md |"]))
+    rc, out = run(CHECK, root)
+    ok = rc == 0 and "不在 并入/取代/退役/改判 内" in out \
+        and "「原因」为空" in out and "「去向」为空" in out
+    return ok, f"rc={rc}"
+
+
+def case_fence_not_aggregate(tmp):
+    """围栏代码块里的八段模板不算数：只记录模板的随笔卡不得被判成聚合卡。
+
+    判错的后果是具体报错：它会去要求正文里提到的独立卡补上行边。
+    """
+    body = ("> 记录八段模板\n\n> 依据：fixture\n\n```markdown\n## 模块边界\n## 职责描述\n```\n\n"
+            "- 子卡示例 [[child]]\n")
+    root = make_kb(tmp, {"personal/note.md": card("模板记录", body=body),
+                         "personal/child.md": card("子卡")},
+                   index(["| 模板记录 | 记录八段模板 | personal/note.md |",
+                          "| 子卡 | 结论 | personal/child.md |"]))
+    rc, out = run(CHECK, root)
+    return rc == 0 and "上行边" not in out, f"rc={rc}"
+
+
 CASES = [
     case_baseline,
     case_missing_quote,
@@ -371,6 +439,10 @@ CASES = [
     case_missing_registration,
     case_spec_never_red,
     case_ledger,
+    case_ledger_zombie,
+    case_ledger_missing,
+    case_ledger_format,
+    case_fence_not_aggregate,
     case_search_rank,
     case_search_cjk,
     case_search_body_only,
