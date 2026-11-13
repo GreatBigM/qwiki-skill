@@ -451,6 +451,21 @@ def case_tombstone_generated(tmp):
             f"缺碑提示={missing} 正文={wrote} 头={yaml_ok} 无外键={no_fk} 复查={clean}")
 
 
+def case_explore_maps(tmp):
+    """--maps：列出全库聚合卡（按 INDEX 段分组、附子卡数）——「有哪些入口」的入口。"""
+    agg = card("总组织卡", body="> 结论\n\n> 依据：fixture\n\n## 模块边界\n- [[alpha]]\n")
+    root = make_kb(tmp, {"projects/alpha/agg.md": agg,
+                         "projects/alpha/alpha.md": card("甲卡", body="> 甲卡结论\n\n> 依据：fixture\n\n正文。\n")},
+                   index(["| 总组织卡 | 结论 | alpha/agg.md |", "| 甲卡 | 甲卡结论 | alpha/alpha.md |"],
+                         section="alpha"))
+    rc, out = run(SEARCH, root, "--maps", "--json")
+    import json as _json
+    data = _json.loads(out)
+    meta = data.get("meta", {})
+    return (rc == 0 and meta.get("agg", {}).get("children") == 1
+            and data.get("groups", {}).get("alpha") == ["agg"]), f"rc={rc} meta={meta}"
+
+
 def case_upward_link_required(tmp):
     """回链是导航提示：聚合卡列了它、卡里没回链 → 报（成员真相在聚合卡清单，提示在卡里）。"""
     agg = card("总组织卡", body="> 总组织卡结论\n\n> 依据：fixture\n\n## 模块边界\n- [[alpha]]\n")
@@ -532,6 +547,7 @@ CASES = [
     case_upward_link_required,
     case_search_shows_maps,
     case_explore_from,
+    case_explore_maps,
     case_search_rank,
     case_search_cjk,
     case_search_body_only,

@@ -8,6 +8,7 @@
   python3 qwiki-search.py <库根> --module <模块> --type <类型>
   python3 qwiki-search.py <库根> --from <卡>              # 从卡出发：聚合卡/同组/直链/账/跨线
   python3 qwiki-search.py <库根> <关键词...> --json        # 机器可读（给 agent 用）
+  python3 qwiki-search.py <库根> --maps                    # 列出全库聚合卡（按段分组，附子卡数）
   python3 qwiki-search.py <库根> --stats                   # 规模与依赖现状
 
 数据来源只有两样，都在库里、都可删可重建：
@@ -270,6 +271,36 @@ def expand_from(root, slug):
             "groups": groups, "ledger": ledger, "cross": cross}
 
 
+def list_aggregates(root):
+    """全库聚合卡清单（按 INDEX 段分组，附子卡数）——「这个项目有哪些入口」的入口。"""
+    try:
+        qc = _checker()
+    except Exception:
+        return {}
+    meta = {}
+    for rel in qc.card_files(root):
+        try:
+            text = open(os.path.join(root, rel), encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        fm, body = qc.split(text)
+        if not qc.is_aggregate(body):
+            continue
+        head = re.split(r"(?m)^##\s*相关\s*$", qc.strip_code(body), maxsplit=1)[0]
+        kids = {m.group(1).strip().split("/")[-1] for m in qc.LINK_RE.finditer(head)}
+        meta[os.path.splitext(os.path.basename(rel))[0]] = {
+            "path": rel,
+            "title": (qc.fm_field(fm, "title") or "").strip(),
+            "children": len(kids - {os.path.splitext(os.path.basename(rel))[0]}),
+        }
+    grouped = {}
+    for row in load_index(root):
+        slug = os.path.splitext(os.path.basename(row["key"]))[0]
+        if slug in meta:
+            grouped.setdefault(row["section"], []).append(slug)
+    return {"total_cards": len(qc.card_files(root)), "groups": grouped, "meta": meta}
+
+
 def main(argv):
     flags, words, root, limit, facets = set(), [], None, 10, []
     from_slug = None
@@ -343,10 +374,25 @@ def main(argv):
             print(f"  跨线 {' · '.join(data['cross'])}")
         return 0
 
+    if "--maps" in flags:
+        data = list_aggregates(root)
+        if "--json" in flags:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+            return 0
+        meta, groups = data["meta"], data["groups"]
+        print(f"qwiki 聚合卡：{root}")
+        print(f"  {len(meta)} 张聚合卡 ／ {data['total_cards']} 张卡\n")
+        for sec, slugs in groups.items():
+            print(f"  {sec}")
+            for slug in slugs:
+                m = meta[slug]
+                print(f"    {slug:<34s} {m['children']:>3d} 子卡   {m['title'][:34]}")
+        return 0
+
     query = " ".join(words).strip()
     if not query and not facets:
         print("用法：qwiki-search.py [库根] <关键词...> [--project x] [--module x] [--type x] "
-              "[--tag 标签] [--from <卡>] [--limit N] [--json] [--stats]")
+              "[--tag 标签] [--from <卡>] [--maps] [--limit N] [--json] [--stats]")
         return 1
 
     kw_only = keyword_facet_hint(facets)
