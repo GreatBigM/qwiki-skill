@@ -6,6 +6,7 @@
   python3 qwiki-search.py <库根> <关键词...> --limit 5
   python3 qwiki-search.py <库根> --project <项目>          # 只按面过滤（可不给关键词）
   python3 qwiki-search.py <库根> --module <模块> --type <类型>
+  python3 qwiki-search.py <库根> --from <卡>              # 从卡出发：聚合卡/同组/直链/账/跨线
   python3 qwiki-search.py <库根> <关键词...> --json        # 机器可读（给 agent 用）
   python3 qwiki-search.py <库根> --stats                   # 规模与依赖现状
 
@@ -145,9 +146,9 @@ def _checker():
 
 
 def maps_of(root):
-    """{卡 slug: [聚合卡 slug...]} —— 反向导航：这张卡挂在哪几张地图上。
+    """{卡 slug: [聚合卡 slug...]} —— 反向导航：这张卡挂在哪几张聚合卡上。
 
-    组成**单向**（地图 → 卡），所以反向由这里反推，卡里不写回链。
+    组成**单向**（聚合卡 → 卡），所以反向由这里反推，卡里不写回链。
     """
     try:
         qc = _checker()
@@ -187,9 +188,9 @@ def find_card(root, slug):
 
 
 def expand_from(root, slug):
-    """从一张卡出发扩大边界：L1 直链 / L2 地图与同组 / L3 演化账 / L4 跨线。
+    """从一张卡出发扩大边界：L1 直链 / L2 聚合卡与同组 / L3 演化账 / L4 跨线。
 
-    组织面只做**单向**（地图列卡），所以这里的"地图"是反查出来的，不是卡里写的；
+    组织面只做**单向**（聚合卡列卡），所以这里的归属是反查出来的，不是卡里写的；
     卡里那行回链只是给人读的导航提示。
     """
     qc = _checker()
@@ -265,7 +266,7 @@ def expand_from(root, slug):
         status = re.sub(r"^>\s*", "", m.group(0)).strip()
     return {"path": rel, "title": (qc.fm_field(fm, "title") or "").strip(),
             "summary": qc.summary_line(body) or "", "status": status,
-            "maps": maps, "direct": direct,
+            "aggregates": maps, "direct": direct,
             "groups": groups, "ledger": ledger, "cross": cross}
 
 
@@ -323,8 +324,9 @@ def main(argv):
         if data["summary"]:
             print(f"       {data['summary'][:90]}")
         if data.get("status"):
-            print(f"  状态 {data['status'][:80]}")
-        print(f"  地图 {' · '.join(data['maps']) or '—（散挂，不在任何聚合卡上）'}")
+            txt = re.sub(r"^状态\s*[:：]\s*", "", data["status"])
+            print(f"  状态 {txt[:80]}")
+        print(f"  聚合卡 {' · '.join(data['aggregates']) or '—（散挂，不在任何聚合卡上）'}")
         for g in data["groups"]:
             print(f"  同组 [{g['map']}] {g['group']}")
             if g["siblings"]:
@@ -373,7 +375,7 @@ def main(argv):
             "facets": facets,
             "results": [{"path": r["path"], "title": r["title"], "summary": r["summary"],
                          "facets": r["facets"], "score": round(s, 1), "body": b,
-                         "maps": maps.get(os.path.splitext(os.path.basename(r["path"]))[0], [])}
+                         "aggregates": maps.get(os.path.splitext(os.path.basename(r["path"]))[0], [])}
                         for s, r, b in scored[:limit]],
         }, ensure_ascii=False, indent=2))
         return 0
@@ -389,7 +391,7 @@ def main(argv):
         print(f"     {r['title']}")
         mp = maps.get(os.path.splitext(os.path.basename(r["path"]))[0])
         if mp:
-            print(f"     地图：{' · '.join(mp)}")
+            print(f"     聚合卡：{' · '.join(mp)}")
         if r["summary"]:
             print(f"     > {r['summary'][:90]}")
         if r["facets"] and r["facets"] != "-/-/-":

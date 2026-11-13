@@ -452,46 +452,46 @@ def case_tombstone_generated(tmp):
 
 
 def case_upward_link_required(tmp):
-    """回链是导航提示：地图列了它、卡里没回链 → 报（成员真相在地图清单，提示在卡里）。"""
-    agg = card("地图卡", body="> 地图卡结论\n\n> 依据：fixture\n\n## 模块边界\n- [[alpha]]\n")
+    """回链是导航提示：聚合卡列了它、卡里没回链 → 报（成员真相在聚合卡清单，提示在卡里）。"""
+    agg = card("总组织卡", body="> 总组织卡结论\n\n> 依据：fixture\n\n## 模块边界\n- [[alpha]]\n")
     root = make_kb(tmp, {
         "personal/agg.md": agg,
         "personal/alpha.md": card("甲卡", body="> 甲卡结论\n\n> 依据：fixture\n\n正文一行。\n"),
-    }, index(["| 地图卡 | 地图卡结论 | personal/agg.md |", "| 甲卡 | 甲卡结论 | personal/alpha.md |"]))
+    }, index(["| 总组织卡 | 总组织卡结论 | personal/agg.md |", "| 甲卡 | 甲卡结论 | personal/alpha.md |"]))
     rc, out = run(CHECK, root)
     return (rc == 0 and "卡里没有回链" in out), f"rc={rc}"
 
 
 def case_explore_from(tmp):
-    """从卡出发：地图反查 / 同组兄弟 / 账，一次给全（退役卡也能给状态）。"""
-    agg = card("地图卡", body="> 地图卡结论\n\n> 依据：fixture\n\n## 模块边界\n- 只管 fixture\n"
+    """从卡出发：聚合卡反查 / 同组兄弟 / 账，一次给全（退役卡也能给状态）。"""
+    agg = card("总组织卡", body="> 总组织卡结论\n\n> 依据：fixture\n\n## 模块边界\n- 只管 fixture\n"
                               "\n## 架构设计\n| **同日 A/B** | [[alpha]]、[[beta]] |\n")
     root = make_kb(tmp, {
         "personal/agg.md": agg,
         "personal/alpha.md": card("甲卡", body="> 甲卡结论\n\n> 依据：fixture\n\n正文。\n"
                                                "\n## 相关\n- [[agg]] — 本卡所属的总组织\n"),
         "personal/beta.md": card("乙卡", body="> 乙卡结论\n\n> 依据：fixture\n\n正文。\n"),
-    }, index(["| 地图卡 | 地图卡结论 | personal/agg.md |", "| 甲卡 | 甲卡结论 | personal/alpha.md |",
+    }, index(["| 总组织卡 | 总组织卡结论 | personal/agg.md |", "| 甲卡 | 甲卡结论 | personal/alpha.md |",
               "| 乙卡 | 乙卡结论 | personal/beta.md |"]))
     rc, out = run(SEARCH, root, "--from", "alpha", "--json")
     import json as _json
     data = _json.loads(out)
-    maps = data.get("maps")
+    maps = data.get("aggregates")
     sibs = data["groups"][0]["siblings"] if data.get("groups") else []
     return rc == 0 and maps == ["agg"] and sibs == ["beta"], f"rc={rc} maps={maps} sibs={sibs}"
 
 
 def case_search_shows_maps(tmp):
     """反向导航由检索给：命中的卡挂在哪些聚合卡上，输出里直接带一行。"""
-    agg = card("地图卡", body="> 地图卡结论\n\n> 依据：fixture\n\n## 模块边界\n- [[alpha]]\n")
+    agg = card("总组织卡", body="> 总组织卡结论\n\n> 依据：fixture\n\n## 模块边界\n- [[alpha]]\n")
     root = make_kb(tmp, {
         "personal/agg.md": agg,
         "personal/alpha.md": card("甲卡", body="> 甲卡结论\n\n> 依据：fixture\n\nRX 聚合展开。\n"),
-    }, index(["| 地图卡 | 地图卡结论 | personal/agg.md |", "| 甲卡 | 甲卡结论 | personal/alpha.md |"]))
+    }, index(["| 总组织卡 | 总组织卡结论 | personal/agg.md |", "| 甲卡 | 甲卡结论 | personal/alpha.md |"]))
     rc, out = run(SEARCH, root, "RX 聚合", "--json")
     import json as _json
     data = _json.loads(out)
-    got = data["results"][0]["maps"] if data["results"] else []
+    got = data["results"][0]["aggregates"] if data["results"] else []
     return rc == 0 and got == ["agg"], f"rc={rc} maps={got}"
 
 

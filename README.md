@@ -78,10 +78,10 @@ hermes skills install qwiki
 ```bash
 # 卡级（一张卡的一生）
 qwiki add <标题>              # 建卡：模板 → 管理头 + 知识身
-qwiki mount <卡> <地图>       # 挂载：写进地图的当前态区
+qwiki mount <卡> <聚合卡>     # 挂载：写进聚合卡的当前态区
 qwiki edit <卡>               # 改卡：就地改身/头，推翻旧结论则就地标注
 qwiki retire <卡> <原因>      # 退役：账一行 + 当前态区减一行 → 墓碑由 sync 生成
-qwiki explore [关键词]        # 检索：INDEX 匹配 → 地图反查 → 沿图走
+qwiki explore [关键词]        # 检索：INDEX 匹配 → 聚合卡反查 → 沿边扩大
 qwiki sync                    # 核：重建投影（INDEX / 墓碑 / YAML）+ 体检
 
 # 库级（批量形态）
