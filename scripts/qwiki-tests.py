@@ -466,6 +466,19 @@ def case_explore_maps(tmp):
             and data.get("groups", {}).get("alpha") == ["agg"]), f"rc={rc} meta={meta}"
 
 
+def case_aggregate_substance(tmp):
+    """聚合卡退化成目录（只剩链接）→ 报「索引器形态」：体系没了，卡就不承载知识。"""
+    agg = card("总组织卡", body="> 结论\n\n> 依据：fixture\n\n## 模块边界\n- [[alpha]]\n- [[beta]]\n")
+    root = make_kb(tmp, {
+        "projects/alpha/agg.md": agg,
+        "projects/alpha/alpha.md": card("甲卡", body="> 甲\n\n> 依据：fixture\n\n正文。\n"),
+        "projects/alpha/beta.md": card("乙卡", body="> 乙\n\n> 依据：fixture\n\n正文。\n"),
+    }, index(["| 总组织卡 | 结论 | alpha/agg.md |", "| 甲卡 | 甲 | alpha/alpha.md |",
+              "| 乙卡 | 乙 | alpha/beta.md |"], section="alpha"))
+    rc, out = run(CHECK, root)
+    return (rc == 0 and "索引器形态" in out), f"rc={rc}"
+
+
 def case_upward_link_required(tmp):
     """回链是导航提示：聚合卡列了它、卡里没回链 → 报（成员真相在聚合卡清单，提示在卡里）。"""
     agg = card("总组织卡", body="> 总组织卡结论\n\n> 依据：fixture\n\n## 模块边界\n- [[alpha]]\n")
@@ -545,6 +558,7 @@ CASES = [
     case_fence_not_aggregate,
     case_new_card_top,
     case_upward_link_required,
+    case_aggregate_substance,
     case_search_shows_maps,
     case_explore_from,
     case_explore_maps,

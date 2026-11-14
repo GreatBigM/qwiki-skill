@@ -456,6 +456,27 @@ def split_ledger(body):
     return (t[:m.start()], t[m.end():]) if m else (t, None)
 
 
+def check_aggregate_substance(root, cards, rows):
+    """聚合卡要有体系，不能退化成目录。
+
+    「整体性知识 + 元知识」写不出来，这张卡就只是子卡标题的搬运——它仍在 INDEX 里、
+    仍能被检索到，但读者点进去得不到任何比子卡更多的东西。判据用**去掉链接与标题后的
+    实质字符数**做下限，只报"疑似"，不判质量（质量没法机判）。
+    """
+    bad = []
+    for rel in cards:
+        body = split(open(os.path.join(root, rel), encoding="utf-8").read())[1]
+        if not is_aggregate(body):
+            continue
+        pre = re.split(r"(?m)^##\s*相关\s*$", strip_code(body), maxsplit=1)[0]
+        txt = re.sub(r"\[\[[^\]]+\]\]", "", pre)
+        chars = len(re.sub(r"\s", "", txt))
+        if chars < 200:
+            bad.append(f"{rel}: 聚合卡去掉链接后只剩 {chars} 字实质内容 —— 疑似「索引器形态」："
+                       "要写出这个体系的边界 / 分层 / 现状，而不是把子卡标题抄一遍")
+    return "聚合卡实质内容（不是索引器）", not bad, bad
+
+
 def check_evolution_ledger(root, cards, rows):
     """演化账：聚合卡里的**只追加**时间轴（SCHEMA §活知识原则 › 演化账）。
 
@@ -718,6 +739,7 @@ CHECKS = [
     (check_naming, "spec"),
     (check_slug_unique, "spec"),
     (check_upward_links, "spec"),
+    (check_aggregate_substance, "spec"),
     (check_evolution_ledger, "spec"),
     (check_material_no_header, "spec"),
     (check_tag_facets, "spec"),
@@ -741,6 +763,7 @@ SPEC_CODES = [
     (r"slug「", "slug-dup"),
     (r"演化账", "evolution-ledger"),
     (r"回链", "upward-link"),
+    (r"索引器", "aggregate-substance"),
     (r"素材/脚本带 YAML 头", "material-header"),
     (r"YAML", "yaml-parse"),
 ]
