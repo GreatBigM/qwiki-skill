@@ -21,6 +21,7 @@
 接进发布闸门：`scripts/hooks/pre-push` 第一步就验它（守卫坏了，后面的"通过"不作数）。
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -84,6 +85,25 @@ def read(root, rel="INDEX.md"):
 
 
 # ── 用例：每个返回 (通过?, 说明) ─────────────────────────────────────
+
+def case_version_anchor(_tmp):
+    """版本锚点一致：SKILL 的 version、CHANGELOG 顶部、SCHEMA 的 Last updated 必须同版。
+
+    这条是被咬了两口才加的：`Last updated` 是唯一没有机器校验的版本锚点，
+    2.39 补过一次 v2.25→v2.38，2.44 又停在 v2.38。**靠人记的锚点一定会烂。**
+    """
+    root = HERE.parent
+    skill = (root / "SKILL.md").read_text(encoding="utf-8")
+    chg = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    sch = (root / "SCHEMA.md").read_text(encoding="utf-8")
+    v_skill = re.search(r"(?m)^version:\s*(\S+)", skill)
+    v_chg = re.search(r"(?m)^## (\d+\.\d+\.\d+)", chg)
+    v_sch = re.search(r"Last updated:[^\n]*?v(\d+\.\d+\.\d+)", sch)
+    got = (v_skill.group(1) if v_skill else None,
+           v_chg.group(1) if v_chg else None,
+           v_sch.group(1) if v_sch else None)
+    return len(set(got)) == 1 and got[0] is not None, f"SKILL/CHANGELOG/SCHEMA = {got}"
+
 
 def case_baseline(tmp):
     """基线：合规卡 + 合规 INDEX 必须可用（没有这条，后面的红都可能是"本来就红"）。"""
@@ -550,6 +570,7 @@ def case_new_card_top(tmp):
 
 
 CASES = [
+    case_version_anchor,
     case_baseline,
     case_missing_quote,
     case_prov_first,
