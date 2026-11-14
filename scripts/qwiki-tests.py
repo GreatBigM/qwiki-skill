@@ -451,6 +451,23 @@ def case_tombstone_generated(tmp):
             f"缺碑提示={missing} 正文={wrote} 头={yaml_ok} 无外键={no_fk} 复查={clean}")
 
 
+def case_from_retired_card(tmp):
+    """退役卡：聚合卡列表为空是「已退出当前态区」，不是「从来没有族」——两者要分清。"""
+    agg = card("总组织卡", body="> 结论\n\n> 依据：fixture\n\n## 模块边界\n- [[live]]\n"
+                              "\n## 演化账\n\n| 日期 | 事件 | 卡 | 原因 | 去向 |\n|---|---|---|---|---|\n"
+                              "| 2026-11-14 | 取代 | `old` | 数字更正 | `live` |\n")
+    old = card("旧卡", body="> 旧结论\n\n> 依据：fixture\n\n正文。\n")
+    root = make_kb(tmp, {"projects/alpha/agg.md": agg,
+                         "projects/alpha/live.md": card("新卡", body="> 新结论\n\n> 依据：fixture\n\n正文。\n"
+                                                                       "\n## 相关\n- [[agg]] — 本卡所属的总组织\n"),
+                         "projects/alpha/old.md": old},
+                   index(["| 总组织卡 | 结论 | alpha/agg.md |", "| 新卡 | 新结论 | alpha/live.md |",
+                          "| 旧卡 | 旧结论 | alpha/old.md |"], section="alpha"))
+    rc, out = run(SEARCH, root, "--from", "old")
+    done = "已退出当前态区" in out and "散挂" not in out
+    return rc == 0 and done, f"rc={rc} done={done}"
+
+
 def case_explore_maps(tmp):
     """--maps：列出全库聚合卡（按 INDEX 段分组、附子卡数）——「有哪些入口」的入口。"""
     agg = card("总组织卡", body="> 结论\n\n> 依据：fixture\n\n## 模块边界\n- [[alpha]]\n")
@@ -561,6 +578,7 @@ CASES = [
     case_aggregate_substance,
     case_search_shows_maps,
     case_explore_from,
+    case_from_retired_card,
     case_explore_maps,
     case_search_rank,
     case_search_cjk,

@@ -357,7 +357,12 @@ def main(argv):
         if data.get("status"):
             txt = re.sub(r"^状态\s*[:：]\s*", "", data["status"])
             print(f"  状态 {txt[:80]}")
-        print(f"  聚合卡 {' · '.join(data['aggregates']) or '—（散挂，不在任何聚合卡上）'}")
+        if data["aggregates"]:
+            print(f"  聚合卡 {' · '.join(data['aggregates'])}")
+        elif data["ledger"]:
+            print("  聚合卡 —（已退出当前态区，见下方账）")
+        else:
+            print("  聚合卡 —（散挂，从未来过任何聚合卡上）")
         for g in data["groups"]:
             print(f"  同组 [{g['map']}] {g['group']}")
             if g["siblings"]:
@@ -366,7 +371,7 @@ def main(argv):
             print(f"  直链 {' · '.join(data['direct'])}")
         if data["ledger"]:
             for r in data["ledger"]:
-                print(f"  账   {r['date']} {r['event']} {r['card']} → {r['dest']}"
+                print(f"  账   {r['date']} {r['event']} {r['card']} → {r['dest'].strip('`')}"
                       f"（{r['reason'][:40]}）")
         else:
             print("  账   —（无前身，也未被取代）")
