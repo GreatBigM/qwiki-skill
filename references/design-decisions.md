@@ -16,7 +16,7 @@
 
 - **本 skill 与 AGENTS.md / codegraph 无关**：不生成 AGENTS.md、不依赖 codegraph 索引、references 不含 codegraph-quickstart.md。
 - 代码检索由各工具自身能力承担（search_files/read_file 或工具内置代码索引）——qwiki 只管理知识库本体（`~/qwiki/`）。
-- 检索引导由 hook 注入（inject.sh 每轮注入"先查知识库"），SOUL.md 无需声明检索链；**该层只对 hook 受体成立**——DSH 是 skill-only 受体，靠显式 `qwiki explore` 与文末「收尾自检」兜底。
+- 检索引导由 hook 注入（inject.sh 每轮注入"先查知识库"），SOUL.md 无需声明检索链；**该层只对 hook 受体成立**——DSH 是 skill-only 受体，靠显式 `qwiki explore` 与文末「收尾自检」自报兜底。
 
 ## 投影为什么是「两处」而不是「三处」（v2.14.0）
 
